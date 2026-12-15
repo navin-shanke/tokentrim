@@ -23,7 +23,7 @@
 | **5. Deployment & Release Engineer** | `.github/workflows/ci.yml`, Vercel env vars & deployment, `git log` 5+ day hygiene | Verifies live URL, OG tags, and green CI on `main` |
 
 **Collaboration Rules:**
-- Every non-trivial change updates `DECISIONS.md` (if architectural) and `BUILD_LOG.md` (daily).
+- Every non-trivial change updates `DECISIONS.md` (if architectural), `BUILD_LOG.md` (daily), and `references/INTERVIEW_BRAIN.md` (daily, kept under 150 lines).
 - Conventional Commits required (`feat:`, `fix:`, `docs:`, `test:`, `chore:`).
 - Never invent customer interviews, pricing numbers, or test results.
 - **Hybrid Thinking Rule (Days 1–6):** Never rely on one-shot generic AI output. Always combine real-world online references (`search_web`) + installed design/research tools (`StitchMCP`, `research` subagent) + generative synthesis so TokenTrim looks and reads like an original, senior-engineered product.
