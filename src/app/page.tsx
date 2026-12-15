@@ -307,7 +307,7 @@ export default function HomePage() {
           {/* Left Column: 01 / WORKLOAD INTAKE */}
           <section
             aria-label="Workload Intake"
-            className="lg:col-span-7 border border-[#D1D3CB] bg-white p-5 sm:p-6"
+            className="lg:col-span-7 rounded border border-[#D1D3CB] bg-white p-5 sm:p-6"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#D1D3CB]">
               <div className="flex items-center gap-3">
@@ -685,7 +685,7 @@ export default function HomePage() {
           {/* Right Column: 02 / TOKEN ANATOMY & 03 / COST LEDGER */}
           <aside
             aria-label="Token Anatomy and Cost Ledger"
-            className="lg:col-span-5 lg:sticky lg:top-6 border border-[#D1D3CB] bg-[#EEEFE9] p-5 sm:p-6 space-y-5"
+            className="lg:col-span-5 lg:sticky lg:top-6 rounded border border-[#D1D3CB] bg-[#EEEFE9] p-5 sm:p-6 space-y-5"
           >
             <div className="flex items-center justify-between border-b border-dashed border-[#D1D3CB] pb-3">
               <span className="font-mono text-xs font-semibold text-[#111827]">

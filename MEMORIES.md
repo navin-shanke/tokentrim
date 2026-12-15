@@ -15,6 +15,11 @@
 - **Available External Accounts (User-confirmed):**
   - GitHub, Vercel, Supabase, Gemini API (free tier), Groq API (free tier).
   - Transactional email: Resend (free tier, to be connected on Day 4).
+- **StitchMCP Design System (Created 2026-12-15):**
+  - Project ID: `3207933664268374427` (`TokenTrim - Meterline LLM Cost Ledger`)
+  - Design System ID: `assets/1a5043627ce2422bae35fa0acebfc751` (`Archival Engineering Ledger`)
+  - Desktop Screen ID: `b153e1415a5d488b82af94dc1d8aa841`
+  - Reuse this design system on Days 2–6 for Results, Mobile, and OG screens.
 
 ## Non-Negotiable Constraints
 - Commits on **>= 5 distinct calendar days** + **6 daily entries** in `BUILD_LOG.md`.

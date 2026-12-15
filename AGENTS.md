@@ -26,3 +26,4 @@
 - Every non-trivial change updates `DECISIONS.md` (if architectural) and `BUILD_LOG.md` (daily).
 - Conventional Commits required (`feat:`, `fix:`, `docs:`, `test:`, `chore:`).
 - Never invent customer interviews, pricing numbers, or test results.
+- **Hybrid Thinking Rule (Days 1–6):** Never rely on one-shot generic AI output. Always combine real-world online references (`search_web`) + installed design/research tools (`StitchMCP`, `research` subagent) + generative synthesis so TokenTrim looks and reads like an original, senior-engineered product.
