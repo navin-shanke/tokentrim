@@ -20,7 +20,11 @@ export const metadata: Metadata = {
     "Describe your LLM workload in plain English or enter usage numbers to uncover cheaper models, caching, batching, and committed-capacity savings.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
   return (
     <html
       lang="en"
