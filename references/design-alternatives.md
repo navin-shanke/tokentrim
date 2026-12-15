@@ -1,36 +1,30 @@
-# Day 1 UI/UX Design Alternatives & Button Analysis
+# Day 1 UI/UX Design Alternatives & Hybrid Architecture
 
 ## Research Sources Consulted (2026-12-15)
-- **Web Research (Modern SaaS Pricing Calculators):** Live canvas feedback, segmented hybrid inputs, progressive disclosure ("calm design"), transparent itemized breakdowns.
-- **Web Research (LLM Cost Calculator UX):** Plain-English use-case intake before raw token counts, sticky summary card on desktop, explicit unit/token helpers, side-by-side model comparison, honest threshold hints.
-- **Browser Skill Audit:** `obscura` CLI is not installed on local PATH; web research completed via `search_web`.
+1. **Modern SaaS Pricing Calculators (2025–2026):** Live canvas feedback, segmented hybrid inputs, progressive disclosure, transparent itemized breakdowns.
+2. **LLM API Cost Calculator UX:** Plain-English use-case templates before raw token counts, sticky summary card, explicit token/word helpers, honest threshold hints.
+3. **Anti-Generic Dev-Tool Aesthetic (PostHog / Dub.co / Stripe Press / Swiss Grid):** Warm paper canvas (`#FDFDF8`), subtle sage-linen surfaces (`#EEEFE9`), `1px` architectural hairlines (`#D1D3CB`), monospace telemetry (`JetBrains Mono`), numbered sections (`01 / ...`), and a single high-contrast industrial accent (`#D9480F`) instead of generic AI `slate-50` + `teal-700` + `rounded-xl` cards.
 
 ---
 
-## Three Design Alternatives Evaluated
+## Alternatives Evaluated
 
-### Option A: Terminal-First Dark Dev Utility (Vercel / Linear Style)
-- **Visuals:** Dark slate (`#09090B`), monospace headers, emerald accents.
-- **Pros:** Appeals to infra-focused developers.
-- **Cons:** Lower readability for long cost-comparison tables in bright environments; dark-only cards blend into crowded X/Twitter feeds; higher risk of muted-text contrast failures in Lighthouse.
+### Option A: Dark Terminal Utility (Vercel / Linear Style)
+- **Pros:** Familiar to infra engineers.
+- **Cons:** Generic dark-mode AI look; lower daylight readability for multi-line cost tables; muted-gray contrast risks in Lighthouse.
 
-### Option B: Editorial Fintech Calculator (SELECTED)
-- **Visuals:** Crisp light canvas (`#F8FAFC`), deep ink (`#0F172A`), trustworthy fintech teal (`#0F766E`), `1px` slate borders (`#E2E8F0`), zero heavy drop shadows.
-- **Layout:** Two-column desktop split (`lg:grid-cols-12`):
-  - **Left (7 cols):** Mode toggle (`Plain English` | `Manual Form`), workload lines, progressive-disclosure advanced sliders (caching %, 24h batch %).
-  - **Right (5 cols):** Sticky live summary & savings preview card. Stacks cleanly on mobile.
-- **Why Selected:** Maximizes WCAG AA/AAA contrast (Lighthouse Accessibility >= 90), communicates financial trustworthiness for an API bill tool, and produces crisp, high-contrast screenshots for Product Hunt / X sharing.
+### Option B: Standard Light SaaS (`slate-50` + `teal-700` + `rounded-xl`)
+- **Pros:** Clean, high contrast.
+- **Cons:** Looks identical to 80%+ of AI-generated Tailwind apps. Fails the "anti-generic Product Hunt" differentiation test.
 
-### Option C: Multi-Card Bento Dashboard
-- **Visuals:** 5–6 equal-weight bento cards with sparklines and tabs.
-- **Pros:** Visually dense.
-- **Cons:** Overwhelms cold visitors arriving from a tweet before they even enter a workload; adds unnecessary DOM/JS weight hurting mobile LCP.
+### Option C: Dense Bento Dashboard
+- **Pros:** Visually busy at first glance.
+- **Cons:** Overwhelms cold visitors arriving from a tweet; adds DOM weight hurting mobile LCP.
 
----
-
-## Button & Interaction Decisions
-1. **Mode Switcher (`Plain English (AI)` | `Manual Form`):** Makes the no-AI fallback immediately visible and reversible.
-2. **`Try Sample` Pill:** Lets a cold visitor test the tool in 1 click without typing.
-3. **`Parse Workload` (Primary on Plain-English tab):** Triggers `/api/intake` (Day 3) and opens the review/edit step *before* cost calculation.
-4. **`Calculate Savings` (Primary on Manual/Review):** Runs deterministic cost engine (Day 2) after user confirms workload lines.
-5. **`+ Add Workload Line` & `Reset`:** Supports multi-line workloads (chat + nightly batch) and clears `localStorage` cleanly.
+### Option D: Hybrid "Warm-Paper Swiss Engineering Ledger" (SELECTED)
+- **Visual System:** Warm archival paper (`#FDFDF8`), sage-linen secondary (`#EEEFE9`), carbon ink (`#111827`), `1px` sharp hairlines (`#D1D3CB`), `IBM Plex Sans` + `JetBrains Mono`, high-contrast industrial burnt-orange CTA (`#C2410C` / `#9A3412` hover for WCAG AA+ white-text contrast).
+- **Hybrid UX Innovations:**
+  1. **One-Click Archetype Chips** (`Support Bot · 40k/mo`, `Ticket Tagger · 200k/mo`, `Code Reviewer · 15k/mo`) so cold visitors can test immediately.
+  2. **Exposed Section Telemetry** (`01 / WORKLOAD INTAKE`, `02 / TOKEN ANATOMY`, `03 / COST LEDGER`).
+  3. **Live Token Anatomy Bar** on the right-hand Ledger panel: visually splits monthly tokens into `Cacheable Prefix` vs `Dynamic Input` vs `Output` in real time using `tabular-nums` (real token math, zero fake dollar numbers).
+  4. **Itemized Receipt Ledger** with dashed hairline dividers—instantly screenshot-ready for X/Twitter.

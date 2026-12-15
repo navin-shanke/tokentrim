@@ -13,7 +13,7 @@
 4. **Testing: Vitest**
    - *Choice:* Vitest over Jest.
    - *Why:* Native TypeScript ESM support with zero Babel/config boilerplate.
-5. **UI/UX Direction: Editorial Fintech Calculator (Option B)**
-   - *Choice:* High-contrast light slate (`#F8FAFC`) + deep ink (`#0F172A`) + teal (`#0F766E`) split-pane layout over dark terminal or dense bento dashboard.
-   - *Why:* Maximizes WCAG contrast for Lighthouse Accessibility >= 90, keeps cold visitors focused on one action at a time, and produces clean Product Hunt / X screenshots. See `references/design-alternatives.md`.
+5. **UI/UX Direction: Hybrid Warm-Paper Swiss Engineering Ledger (Option D)**
+   - *Choice:* Pivoted from generic `slate-50`/`teal-700` SaaS cards to a warm-paper (`#FDFDF8`), `1px`-hairline (`#D1D3CB`), `IBM Plex Sans` + `JetBrains Mono` engineering ledger with an industrial burnt-orange (`#C2410C`) CTA, one-click workload archetype chips, and a live Token Anatomy visualizer.
+   - *Why:* Differentiates TokenTrim from generic AI-generated Tailwind submissions, signals real engineering craft (PostHog / Stripe Press / Swiss grid), maintains WCAG AA+ contrast for Lighthouse Accessibility >= 90, and produces screenshot-worthy receipt cards. See `references/design-alternatives.md`.
 

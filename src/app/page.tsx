@@ -28,23 +28,6 @@ interface WorkloadLine {
 
 const STORAGE_KEY = "tokentrim.workload.v1";
 
-const SAMPLE_PROMPT =
-  "We run a support bot on GPT-4-class models, about 40k chats a month, long system prompt, and a nightly job that tags 200k tickets.";
-
-const DEFAULT_LINE: WorkloadLine = {
-  id: "line-1",
-  label: "Customer support chat",
-  provider: "OpenAI",
-  model: "GPT-4o (placeholder)",
-  monthlyRequests: 40000,
-  avgInputTokens: 1200,
-  avgOutputTokens: 350,
-  taskType: "chat",
-  quality: "good_enough",
-  repeatedPrefixPct: 45,
-  batchEligiblePct: 0,
-};
-
 const PROVIDERS = [
   "OpenAI",
   "Anthropic",
@@ -54,16 +37,109 @@ const PROVIDERS = [
   "Groq (Llama)",
 ];
 
+const ARCHETYPES: Array<{
+  id: string;
+  badge: string;
+  plainText: string;
+  lines: WorkloadLine[];
+}> = [
+  {
+    id: "support-plus-batch",
+    badge: "Support Bot + Nightly Tagger",
+    plainText:
+      "We run a support bot on GPT-4-class models, about 40k chats a month, long system prompt, and a nightly job that tags 200k tickets.",
+    lines: [
+      {
+        id: "arch-1",
+        label: "Support chat bot",
+        provider: "OpenAI",
+        model: "GPT-4o (placeholder)",
+        monthlyRequests: 40000,
+        avgInputTokens: 1400,
+        avgOutputTokens: 350,
+        taskType: "chat",
+        quality: "good_enough",
+        repeatedPrefixPct: 55,
+        batchEligiblePct: 0,
+      },
+      {
+        id: "arch-2",
+        label: "Nightly ticket tagger",
+        provider: "OpenAI",
+        model: "GPT-4o (placeholder)",
+        monthlyRequests: 200000,
+        avgInputTokens: 600,
+        avgOutputTokens: 60,
+        taskType: "classification",
+        quality: "cheapest",
+        repeatedPrefixPct: 35,
+        batchEligiblePct: 100,
+      },
+    ],
+  },
+  {
+    id: "code-reviewer",
+    badge: "PR Code Reviewer · 15k/mo",
+    plainText:
+      "Automated PR code reviewer on Claude Sonnet handling 15,000 diffs/month, ~3,000 input tokens with shared repo rules, 500 output tokens.",
+    lines: [
+      {
+        id: "arch-code-1",
+        label: "PR diff reviewer",
+        provider: "Anthropic",
+        model: "Claude Sonnet (placeholder)",
+        monthlyRequests: 15000,
+        avgInputTokens: 3000,
+        avgOutputTokens: 500,
+        taskType: "code",
+        quality: "frontier",
+        repeatedPrefixPct: 40,
+        batchEligiblePct: 20,
+      },
+    ],
+  },
+  {
+    id: "rag-docs",
+    badge: "Docs RAG Q&A · 80k/mo",
+    plainText:
+      "Internal docs Q&A assistant running 80k queries/month on Gemini Pro, 2,500 context tokens per query, 250 output tokens.",
+    lines: [
+      {
+        id: "arch-rag-1",
+        label: "Docs RAG Q&A",
+        provider: "Google (Gemini)",
+        model: "Gemini Pro (placeholder)",
+        monthlyRequests: 80000,
+        avgInputTokens: 2500,
+        avgOutputTokens: 250,
+        taskType: "rag",
+        quality: "good_enough",
+        repeatedPrefixPct: 60,
+        batchEligiblePct: 0,
+      },
+    ],
+  },
+];
+
+const DEFAULT_LINES: WorkloadLine[] = ARCHETYPES[0].lines;
+
 function loadInitialLines(): WorkloadLine[] {
-  if (typeof window === "undefined") return [DEFAULT_LINE];
+  if (typeof window === "undefined") return DEFAULT_LINES;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [DEFAULT_LINE];
+    if (!raw) return DEFAULT_LINES;
     const parsed = JSON.parse(raw) as WorkloadLine[];
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [DEFAULT_LINE];
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_LINES;
   } catch {
-    return [DEFAULT_LINE];
+    return DEFAULT_LINES;
   }
+}
+
+function formatCompact(n: number): string {
+  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return String(n);
 }
 
 export default function HomePage() {
@@ -80,10 +156,46 @@ export default function HomePage() {
     }
   }, [lines]);
 
-  const totalRequests = lines.reduce(
-    (sum, line) => sum + (Number(line.monthlyRequests) || 0),
-    0
+  // Deterministic token anatomy totals (no fake dollar math on Day 1)
+  const totals = lines.reduce(
+    (acc, line) => {
+      const reqs = Math.max(0, Number(line.monthlyRequests) || 0);
+      const inTok = Math.max(0, Number(line.avgInputTokens) || 0);
+      const outTok = Math.max(0, Number(line.avgOutputTokens) || 0);
+      const prefixRatio = Math.min(95, Math.max(0, line.repeatedPrefixPct)) / 100;
+      const batchRatio = Math.min(100, Math.max(0, line.batchEligiblePct)) / 100;
+
+      const totalIn = reqs * inTok;
+      const cacheableIn = Math.round(totalIn * prefixRatio);
+      const dynamicIn = totalIn - cacheableIn;
+      const totalOut = reqs * outTok;
+      const batchReqs = Math.round(reqs * batchRatio);
+
+      return {
+        requests: acc.requests + reqs,
+        batchReqs: acc.batchReqs + batchReqs,
+        cacheableIn: acc.cacheableIn + cacheableIn,
+        dynamicIn: acc.dynamicIn + dynamicIn,
+        output: acc.output + totalOut,
+      };
+    },
+    { requests: 0, batchReqs: 0, cacheableIn: 0, dynamicIn: 0, output: 0 }
   );
+
+  const totalTokens = totals.cacheableIn + totals.dynamicIn + totals.output;
+  const cachePct =
+    totalTokens > 0 ? Math.round((totals.cacheableIn / totalTokens) * 100) : 0;
+  const dynamicPct =
+    totalTokens > 0 ? Math.round((totals.dynamicIn / totalTokens) * 100) : 0;
+  const outputPct = Math.max(0, 100 - cachePct - dynamicPct);
+
+  function applyArchetype(archetypeId: string) {
+    const found = ARCHETYPES.find((a) => a.id === archetypeId);
+    if (!found) return;
+    setPlainText(found.plainText);
+    setLines(found.lines);
+    setStatusNote(`Loaded "${found.badge}" into both intake and ledger.`);
+  }
 
   function updateLine<K extends keyof WorkloadLine>(
     id: string,
@@ -99,12 +211,17 @@ export default function HomePage() {
     setLines((prev) => [
       ...prev,
       {
-        ...DEFAULT_LINE,
         id: `line-${Date.now()}`,
         label: `Workload line ${prev.length + 1}`,
+        provider: "OpenAI",
+        model: "GPT-4o (placeholder)",
+        monthlyRequests: 25000,
+        avgInputTokens: 800,
+        avgOutputTokens: 200,
         taskType: "classification",
         quality: "cheapest",
-        batchEligiblePct: 80,
+        repeatedPrefixPct: 40,
+        batchEligiblePct: 75,
       },
     ]);
   }
@@ -115,8 +232,8 @@ export default function HomePage() {
 
   function resetAll() {
     setPlainText("");
-    setLines([DEFAULT_LINE]);
-    setStatusNote("Workload reset to defaults.");
+    setLines(DEFAULT_LINES);
+    setStatusNote("Ledger reset to default workload.");
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -126,104 +243,141 @@ export default function HomePage() {
 
   function handleParsePreview() {
     if (!plainText.trim()) {
-      setStatusNote("Enter a short workload description or click Try Sample.");
+      setStatusNote(
+        "Type your workload or click one of the archetype chips above."
+      );
       return;
     }
     setStatusNote(
-      "Day 1 UI skeleton: AI intake (/api/intake) will be wired on Day 3. Switch to Manual Form to edit lines now."
+      "Day 1 UI skeleton: /api/intake (Zod-validated LLM extraction) lands on Day 3. Switch to Manual Ledger to inspect or edit lines now."
     );
   }
 
   function handleCalculatePreview() {
     setStatusNote(
-      "Day 1 UI skeleton: Deterministic cost engine & savings breakdown will be wired on Day 2."
+      "Day 1 UI skeleton: Deterministic cost engine & model downgrade math lands on Day 2."
     );
   }
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded-md bg-teal-700 text-white font-mono text-sm font-bold">
-              T
+      {/* Top Engineering Telemetry Bar */}
+      <header className="border-b border-[#D1D3CB] bg-[#FDFDF8]">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-7 w-7 items-center justify-center border border-[#111827] bg-[#111827] text-[#FDFDF8] font-mono text-xs font-bold">
+              TT
             </span>
-            <span className="font-semibold tracking-tight text-slate-900">
+            <span className="font-semibold tracking-tight text-[#111827]">
               TokenTrim
             </span>
-            <span className="text-xs text-slate-600 hidden sm:inline">
-              by Meterline
+            <span className="hidden sm:inline font-mono text-xs text-[#6B7280]">
+              / METERLINE.LEDGER
             </span>
           </div>
-          <span className="rounded-full bg-teal-50 border border-teal-200 px-2.5 py-0.5 text-xs font-medium text-teal-800">
-            Day 1 Skeleton
-          </span>
+
+          <div className="flex items-center gap-3 font-mono text-[11px] text-[#374151]">
+            <span className="hidden md:inline">MATH: DETERMINISTIC</span>
+            <span className="hidden md:inline text-[#D1D3CB]">|</span>
+            <span className="hidden sm:inline">AUTH: NONE</span>
+            <span className="border border-[#D1D3CB] bg-[#EEEFE9] px-2 py-0.5 text-[#111827] font-medium">
+              DAY 1 SKELETON
+            </span>
+          </div>
         </div>
       </header>
 
       <main className="flex-1 mx-auto w-full max-w-6xl px-4 sm:px-6 py-8 sm:py-10">
-        <section className="max-w-2xl mb-8">
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">
+        {/* Swiss Editorial Hero */}
+        <section className="border-b border-[#D1D3CB] pb-7 mb-8">
+          <p className="font-mono text-xs uppercase tracking-widest text-[#C2410C] mb-2">
+            00 // LLM API COST AUDIT
+          </p>
+          <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-[#111827] max-w-3xl leading-[1.1]">
             Cut your LLM API bill without guessing.
           </h1>
-          <p className="mt-2.5 text-base text-slate-700">
-            Describe your AI workload in plain English or enter your numbers to
-            uncover cheaper models, caching, batching, and committed-capacity
-            savings.
+          <p className="mt-3 text-base text-[#374151] max-w-2xl">
+            Describe your production workload in plain English or inspect the
+            token ledger below to see model downgrades, caching, batching, and
+            Meterline&apos;s 20% committed-capacity savings.
           </p>
         </section>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Intake & Manual Form */}
+          {/* Left Column: 01 / WORKLOAD INTAKE */}
           <section
-            aria-label="Workload Input"
-            className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 sm:p-6"
+            aria-label="Workload Intake"
+            className="lg:col-span-7 border border-[#D1D3CB] bg-white p-5 sm:p-6"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
-              <div
-                role="group"
-                aria-label="Input mode"
-                className="inline-flex rounded-lg bg-slate-100 p-1"
-              >
-                <button
-                  type="button"
-                  aria-pressed={mode === "plain"}
-                  onClick={() => setMode("plain")}
-                  className={`px-3 py-1.5 text-sm font-medium rounded-md transition ${
-                    mode === "plain"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-700 hover:text-slate-900"
-                  }`}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#D1D3CB]">
+              <div className="flex items-center gap-3">
+                <span className="font-mono text-xs font-semibold text-[#6B7280]">
+                  01 / INTAKE
+                </span>
+                <div
+                  role="group"
+                  aria-label="Input mode"
+                  className="inline-flex border border-[#D1D3CB] bg-[#EEEFE9] p-0.5"
                 >
-                  Plain English (AI)
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={mode === "manual"}
-                  onClick={() => setMode("manual")}
-                  className={`px-3 py-1.5 text-sm font-medium rounded-md transition ${
-                    mode === "manual"
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-700 hover:text-slate-900"
-                  }`}
-                >
-                  Manual Form
-                </button>
+                  <button
+                    type="button"
+                    aria-pressed={mode === "plain"}
+                    onClick={() => setMode("plain")}
+                    className={`px-3 py-1 text-xs font-mono font-medium transition ${
+                      mode === "plain"
+                        ? "bg-[#111827] text-[#FDFDF8]"
+                        : "text-[#374151] hover:text-[#111827]"
+                    }`}
+                  >
+                    Plain English (AI)
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={mode === "manual"}
+                    onClick={() => setMode("manual")}
+                    className={`px-3 py-1 text-xs font-mono font-medium transition ${
+                      mode === "manual"
+                        ? "bg-[#111827] text-[#FDFDF8]"
+                        : "text-[#374151] hover:text-[#111827]"
+                    }`}
+                  >
+                    Manual Ledger
+                  </button>
+                </div>
               </div>
 
               <button
                 type="button"
                 onClick={resetAll}
-                className="text-xs font-medium text-slate-600 hover:text-slate-900 underline underline-offset-2"
+                className="font-mono text-xs text-[#6B7280] hover:text-[#111827] underline underline-offset-4"
               >
-                Reset
+                reset()
               </button>
+            </div>
+
+            {/* One-Click Archetype Chips */}
+            <div className="mt-4">
+              <p className="font-mono text-[11px] uppercase tracking-wider text-[#6B7280] mb-2">
+                Load sample archetype:
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {ARCHETYPES.map((arch) => (
+                  <button
+                    key={arch.id}
+                    type="button"
+                    onClick={() => applyArchetype(arch.id)}
+                    className="border border-[#D1D3CB] bg-[#EEEFE9] hover:border-[#111827] px-2.5 py-1 text-xs font-mono text-[#111827] transition"
+                  >
+                    + {arch.badge}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {statusNote && (
               <div
                 role="status"
-                className="mt-4 rounded-lg border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-sm text-teal-900"
+                className="mt-4 border border-[#D1D3CB] border-l-4 border-l-[#C2410C] bg-[#FDFDF8] px-3.5 py-2.5 text-sm text-[#111827]"
               >
                 {statusNote}
               </div>
@@ -232,32 +386,23 @@ export default function HomePage() {
             {mode === "plain" ? (
               <div className="mt-5 space-y-4">
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label
-                      htmlFor="plain-workload"
-                      className="block text-sm font-medium text-slate-900"
-                    >
-                      Describe your current LLM workload
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setPlainText(SAMPLE_PROMPT)}
-                      className="text-xs font-medium text-teal-800 hover:text-teal-950 bg-teal-50 border border-teal-200 rounded-md px-2.5 py-1"
-                    >
-                      Try Sample
-                    </button>
-                  </div>
+                  <label
+                    htmlFor="plain-workload"
+                    className="block text-sm font-semibold text-[#111827] mb-1.5"
+                  >
+                    Describe your LLM traffic in plain English
+                  </label>
                   <textarea
                     id="plain-workload"
                     rows={4}
                     value={plainText}
                     onChange={(e) => setPlainText(e.target.value)}
-                    placeholder={SAMPLE_PROMPT}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                    placeholder={ARCHETYPES[0].plainText}
+                    className="w-full border border-[#D1D3CB] bg-[#FDFDF8] px-3.5 py-2.5 text-sm text-[#111827] placeholder:text-[#6B7280] focus:border-[#111827] focus:outline-none"
                   />
-                  <p className="mt-1.5 text-xs text-slate-600">
-                    AI extracts structured workload lines for your review before
-                    any cost math runs.
+                  <p className="mt-1.5 font-mono text-[11px] text-[#6B7280]">
+                    AI parses text into structured lines for your review before
+                    any cost calculation runs.
                   </p>
                 </div>
 
@@ -265,37 +410,37 @@ export default function HomePage() {
                   <button
                     type="button"
                     onClick={handleParsePreview}
-                    className="rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-700/40"
+                    className="bg-[#C2410C] hover:bg-[#9A3412] px-4 py-2.5 text-sm font-semibold text-white transition focus:outline-none focus:ring-2 focus:ring-[#C2410C]/40"
                   >
-                    Parse Workload
+                    Parse Workload &rarr;
                   </button>
                   <button
                     type="button"
                     onClick={() => setMode("manual")}
-                    className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 hover:bg-slate-50"
+                    className="border border-[#D1D3CB] bg-[#FDFDF8] hover:border-[#111827] px-4 py-2.5 text-sm font-medium text-[#111827]"
                   >
-                    Enter Manually Instead
+                    Edit Ledger Directly
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="mt-5 space-y-5">
+              <div className="mt-5 space-y-4">
                 {lines.map((line, index) => (
                   <div
                     key={line.id}
-                    className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-4"
+                    className="border border-[#D1D3CB] bg-[#FDFDF8] p-4 space-y-4"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                        Line {index + 1}
+                    <div className="flex items-center justify-between border-b border-dashed border-[#D1D3CB] pb-2">
+                      <span className="font-mono text-xs font-semibold text-[#111827]">
+                        LINE_0{index + 1} {"//"} {line.label || "Untitled"}
                       </span>
                       {lines.length > 1 && (
                         <button
                           type="button"
                           onClick={() => removeLine(line.id)}
-                          className="text-xs font-medium text-red-700 hover:text-red-900"
+                          className="font-mono text-xs text-[#B91C1C] hover:underline"
                         >
-                          Remove
+                          remove
                         </button>
                       )}
                     </div>
@@ -304,7 +449,7 @@ export default function HomePage() {
                       <div>
                         <label
                           htmlFor={`${line.id}-label`}
-                          className="block text-xs font-medium text-slate-800 mb-1"
+                          className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                         >
                           Workload Name
                         </label>
@@ -315,16 +460,16 @@ export default function HomePage() {
                           onChange={(e) =>
                             updateLine(line.id, "label", e.target.value)
                           }
-                          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                          className="w-full border border-[#D1D3CB] bg-white px-3 py-1.5 text-sm text-[#111827]"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor={`${line.id}-provider`}
-                          className="block text-xs font-medium text-slate-800 mb-1"
+                          className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                         >
-                          Provider
+                          Current Provider
                         </label>
                         <select
                           id={`${line.id}-provider`}
@@ -332,7 +477,7 @@ export default function HomePage() {
                           onChange={(e) =>
                             updateLine(line.id, "provider", e.target.value)
                           }
-                          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                          className="w-full border border-[#D1D3CB] bg-white px-3 py-1.5 text-sm text-[#111827]"
                         >
                           {PROVIDERS.map((p) => (
                             <option key={p} value={p}>
@@ -345,7 +490,7 @@ export default function HomePage() {
                       <div>
                         <label
                           htmlFor={`${line.id}-requests`}
-                          className="block text-xs font-medium text-slate-800 mb-1"
+                          className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                         >
                           Requests / Month
                         </label>
@@ -361,14 +506,14 @@ export default function HomePage() {
                               Number(e.target.value)
                             )
                           }
-                          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-mono text-slate-900"
+                          className="w-full border border-[#D1D3CB] bg-white px-3 py-1.5 text-sm font-mono tabular-nums text-[#111827]"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor={`${line.id}-task`}
-                          className="block text-xs font-medium text-slate-800 mb-1"
+                          className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                         >
                           Task Type
                         </label>
@@ -382,7 +527,7 @@ export default function HomePage() {
                               e.target.value as TaskType
                             )
                           }
-                          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                          className="w-full border border-[#D1D3CB] bg-white px-3 py-1.5 text-sm text-[#111827]"
                         >
                           <option value="chat">Chat</option>
                           <option value="classification">
@@ -398,7 +543,7 @@ export default function HomePage() {
                       <div>
                         <label
                           htmlFor={`${line.id}-in`}
-                          className="block text-xs font-medium text-slate-800 mb-1"
+                          className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                         >
                           Avg Input Tokens
                         </label>
@@ -414,14 +559,14 @@ export default function HomePage() {
                               Number(e.target.value)
                             )
                           }
-                          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-mono text-slate-900"
+                          className="w-full border border-[#D1D3CB] bg-white px-3 py-1.5 text-sm font-mono tabular-nums text-[#111827]"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor={`${line.id}-out`}
-                          className="block text-xs font-medium text-slate-800 mb-1"
+                          className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                         >
                           Avg Output Tokens
                         </label>
@@ -437,16 +582,16 @@ export default function HomePage() {
                               Number(e.target.value)
                             )
                           }
-                          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-mono text-slate-900"
+                          className="w-full border border-[#D1D3CB] bg-white px-3 py-1.5 text-sm font-mono tabular-nums text-[#111827]"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor={`${line.id}-quality`}
-                          className="block text-xs font-medium text-slate-800 mb-1"
+                          className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                         >
-                          Quality Requirement
+                          Quality Floor
                         </label>
                         <select
                           id={`${line.id}-quality`}
@@ -458,7 +603,7 @@ export default function HomePage() {
                               e.target.value as QualityTier
                             )
                           }
-                          className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                          className="w-full border border-[#D1D3CB] bg-white px-3 py-1.5 text-sm text-[#111827]"
                         >
                           <option value="frontier">Must stay frontier</option>
                           <option value="good_enough">Good enough is fine</option>
@@ -469,9 +614,9 @@ export default function HomePage() {
                       <div>
                         <label
                           htmlFor={`${line.id}-prefix`}
-                          className="block text-xs font-medium text-slate-800 mb-1"
+                          className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                         >
-                          Repeated Prefix ({line.repeatedPrefixPct}%)
+                          Repeated Prefix: {line.repeatedPrefixPct}%
                         </label>
                         <input
                           id={`${line.id}-prefix`}
@@ -486,7 +631,31 @@ export default function HomePage() {
                               Number(e.target.value)
                             )
                           }
-                          className="w-full accent-teal-700"
+                          className="w-full accent-[#C2410C]"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label
+                          htmlFor={`${line.id}-batch`}
+                          className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
+                        >
+                          Can Wait 24h (Batch Eligible): {line.batchEligiblePct}%
+                        </label>
+                        <input
+                          id={`${line.id}-batch`}
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={line.batchEligiblePct}
+                          onChange={(e) =>
+                            updateLine(
+                              line.id,
+                              "batchEligiblePct",
+                              Number(e.target.value)
+                            )
+                          }
+                          className="w-full accent-[#111827]"
                         />
                       </div>
                     </div>
@@ -497,80 +666,140 @@ export default function HomePage() {
                   <button
                     type="button"
                     onClick={addLine}
-                    className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
+                    className="border border-[#D1D3CB] bg-[#EEEFE9] hover:border-[#111827] px-3.5 py-2 text-xs font-mono font-medium text-[#111827]"
                   >
-                    + Add Workload Line
+                    + ADD_LINE
                   </button>
                   <button
                     type="button"
                     onClick={handleCalculatePreview}
-                    className="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-700/40"
+                    className="bg-[#C2410C] hover:bg-[#9A3412] px-5 py-2.5 text-sm font-semibold text-white transition focus:outline-none focus:ring-2 focus:ring-[#C2410C]/40"
                   >
-                    Calculate Savings
+                    Calculate Savings &rarr;
                   </button>
                 </div>
               </div>
             )}
           </section>
 
-          {/* Right Column: Sticky Cost Preview Skeleton */}
+          {/* Right Column: 02 / TOKEN ANATOMY & 03 / COST LEDGER */}
           <aside
-            aria-label="Estimated Savings Preview"
-            className="lg:col-span-5 lg:sticky lg:top-6 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5"
+            aria-label="Token Anatomy and Cost Ledger"
+            className="lg:col-span-5 lg:sticky lg:top-6 border border-[#D1D3CB] bg-[#EEEFE9] p-5 sm:p-6 space-y-5"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900">
-                Savings Preview
-              </h2>
-              <span className="text-xs font-mono text-slate-600">
-                {lines.length} {lines.length === 1 ? "line" : "lines"}
+            <div className="flex items-center justify-between border-b border-dashed border-[#D1D3CB] pb-3">
+              <span className="font-mono text-xs font-semibold text-[#111827]">
+                02 / TOKEN ANATOMY
+              </span>
+              <span className="font-mono text-xs tabular-nums text-[#374151]">
+                {lines.length} {lines.length === 1 ? "LINE" : "LINES"}
               </span>
             </div>
 
-            <div className="rounded-lg bg-slate-50 border border-slate-200 p-4">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-600">
-                Monthly Volume Tracked
-              </p>
-              <p className="mt-1 text-2xl font-bold font-mono text-slate-900">
-                {totalRequests.toLocaleString()} req/mo
-              </p>
-              <p className="mt-1 text-xs text-slate-600">
-                Form state persists automatically across reloads.
-              </p>
+            {/* Live Token Volume Summary */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="border border-[#D1D3CB] bg-[#FDFDF8] p-3">
+                <p className="font-mono text-[10px] uppercase text-[#6B7280]">
+                  Monthly Requests
+                </p>
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums text-[#111827]">
+                  {formatCompact(totals.requests)}
+                </p>
+              </div>
+              <div className="border border-[#D1D3CB] bg-[#FDFDF8] p-3">
+                <p className="font-mono text-[10px] uppercase text-[#6B7280]">
+                  Monthly Tokens
+                </p>
+                <p className="mt-1 font-mono text-xl font-bold tabular-nums text-[#111827]">
+                  {formatCompact(totalTokens)}
+                </p>
+              </div>
             </div>
 
-            <div className="space-y-2.5 text-sm">
-              <div className="flex justify-between py-1.5 border-b border-slate-100">
-                <span className="text-slate-700">1. Model Downgrade</span>
-                <span className="font-mono text-slate-500">Day 2</span>
+            {/* Proportional Token Anatomy Bar */}
+            <div className="space-y-2">
+              <div
+                aria-label="Token composition bar"
+                className="flex h-3 w-full overflow-hidden border border-[#111827] bg-[#FDFDF8]"
+              >
+                <div
+                  style={{ width: `${cachePct}%` }}
+                  className="bg-[#047857]"
+                  title={`Cacheable prefix: ${cachePct}%`}
+                />
+                <div
+                  style={{ width: `${dynamicPct}%` }}
+                  className="bg-[#111827]"
+                  title={`Dynamic input: ${dynamicPct}%`}
+                />
+                <div
+                  style={{ width: `${outputPct}%` }}
+                  className="bg-[#C2410C]"
+                  title={`Output tokens: ${outputPct}%`}
+                />
               </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-100">
-                <span className="text-slate-700">2. Prompt Caching</span>
-                <span className="font-mono text-slate-500">Day 2</span>
-              </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-100">
-                <span className="text-slate-700">3. 24h Batch Pricing</span>
-                <span className="font-mono text-slate-500">Day 2</span>
-              </div>
-              <div className="flex justify-between py-1.5 border-b border-slate-100">
-                <span className="text-slate-700">4. Smart Routing</span>
-                <span className="font-mono text-slate-500">Day 2</span>
-              </div>
-              <div className="flex justify-between py-1.5">
-                <span className="font-medium text-teal-800">
-                  5. Meterline Committed (-20%)
+              <div className="flex flex-wrap justify-between gap-2 font-mono text-[11px] text-[#374151]">
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2 w-2 bg-[#047857]" />
+                  Cacheable {cachePct}%
                 </span>
-                <span className="font-mono text-teal-800">Day 2</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2 w-2 bg-[#111827]" />
+                  Dynamic {dynamicPct}%
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2 w-2 bg-[#C2410C]" />
+                  Output {outputPct}%
+                </span>
+              </div>
+            </div>
+
+            {/* 03 / COST LEDGER (Lever Pipeline) */}
+            <div className="border-t border-dashed border-[#D1D3CB] pt-4 space-y-2">
+              <div className="flex items-center justify-between mb-1">
+                <span className="font-mono text-xs font-semibold text-[#111827]">
+                  03 / LEVER PIPELINE
+                </span>
+                <span className="font-mono text-[10px] text-[#6B7280]">
+                  NO DOUBLE-COUNTING
+                </span>
+              </div>
+
+              <div className="font-mono text-xs space-y-2">
+                <div className="flex justify-between py-1 border-b border-dashed border-[#D1D3CB]">
+                  <span className="text-[#374151]">01. Model Downgrade</span>
+                  <span className="text-[#6B7280]">DAY 2 ENGINE</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-dashed border-[#D1D3CB]">
+                  <span className="text-[#374151]">
+                    02. Prompt Cache ({formatCompact(totals.cacheableIn)} tok)
+                  </span>
+                  <span className="text-[#6B7280]">DAY 2 ENGINE</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-dashed border-[#D1D3CB]">
+                  <span className="text-[#374151]">
+                    03. 24h Batch ({formatCompact(totals.batchReqs)} req)
+                  </span>
+                  <span className="text-[#6B7280]">DAY 2 ENGINE</span>
+                </div>
+                <div className="flex justify-between py-1 border-b border-dashed border-[#D1D3CB]">
+                  <span className="text-[#374151]">04. Smart Routing</span>
+                  <span className="text-[#6B7280]">DAY 2 ENGINE</span>
+                </div>
+                <div className="flex justify-between pt-1 font-semibold text-[#047857]">
+                  <span>05. Meterline Committed</span>
+                  <span>-20% LIST</span>
+                </div>
               </div>
             </div>
           </aside>
         </div>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-4">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-          <span>TokenTrim — Open-source LLM cost calculator for Meterline</span>
-          <span>Deterministic math · No login required</span>
+      <footer className="border-t border-[#D1D3CB] bg-[#FDFDF8] py-4">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-[#6B7280]">
+          <span>TOKENTRIM // BUILT FOR METERLINE</span>
+          <span>PERSISTENCE: LOCALSTORAGE · COST ENGINE: DAY 2</span>
         </div>
       </footer>
     </div>
