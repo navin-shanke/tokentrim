@@ -17,3 +17,11 @@
    - *Choice:* Pivoted from generic `slate-50`/`teal-700` SaaS cards to a warm-paper (`#FDFDF8`), `1px`-hairline (`#D1D3CB`), `IBM Plex Sans` + `JetBrains Mono` engineering ledger with an industrial burnt-orange (`#C2410C`) CTA, one-click workload archetype chips, and a live Token Anatomy visualizer.
    - *Why:* Differentiates TokenTrim from generic AI-generated Tailwind submissions, signals real engineering craft (PostHog / Stripe Press / Swiss grid), maintains WCAG AA+ contrast for Lighthouse Accessibility >= 90, and produces screenshot-worthy receipt cards. See `references/design-alternatives.md`.
 
+
+## Iteration 1 — Deterministic Cost Engine (2026-12-16)
+6. **Sequential Lever Order (Zero Double-Counting)**
+   - *Choice:* `Downgrade -> Prompt Caching (on downgraded model, net of alreadyCachedPct) -> 24h Batch (on post-cache spend) -> Smart Routing (40% of non-batch spend) -> Meterline (-20% off remaining)`.
+   - *Why:* Prevents claiming caching savings on a replaced flagship model or overlapping batch + routing discounts on the same requests.
+7. **Customer-Driven Engine Enhancements (Flowery & Hélio Arceno)**
+   - *Choice:* Added `alreadyCachedPct` input, a `165:1` agentic subagent archetype, and explicit 40% context/ops routing rationale.
+   - *Why:* Grounded directly in real-world usage shared by Interview #1 and #2.

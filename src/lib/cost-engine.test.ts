@@ -1,0 +1,181 @@
+import { describe, expect, it } from "vitest";
+import { MODELS, PROVIDERS } from "./pricing";
+import { calculateCostReport, calculateLineCost } from "./cost-engine";
+
+describe("pricing catalog", () => {
+  it("supports at least 6 providers with flagship, mid, and smallest models each", () => {
+    expect(PROVIDERS.length).toBeGreaterThanOrEqual(6);
+    for (const provider of PROVIDERS) {
+      const tiers = new Set(
+        MODELS.filter((m) => m.provider === provider.id).map((m) => m.tier)
+      );
+      expect(tiers.has("flagship")).toBe(true);
+      expect(tiers.has("mid")).toBe(true);
+      expect(tiers.has("smallest")).toBe(true);
+    }
+  });
+});
+
+describe("deterministic cost engine", () => {
+  it("calculates exact baseline monthly spend from published per-token prices", () => {
+    const res = calculateLineCost({
+      id: "t1",
+      label: "Support chat",
+      modelId: "gpt-4o", // $2.50 in / $10.00 out per 1M
+      monthlyRequests: 100_000,
+      avgInputTokens: 1_000, // 100M input = $250
+      avgOutputTokens: 500, // 50M output = $500
+      taskType: "chat",
+      quality: "frontier",
+      repeatedPrefixPct: 0,
+      batchEligiblePct: 0,
+    });
+    expect(res.currentMonthlyCost).toBe(750);
+  });
+
+  it("never double-counts levers and applies caching on the downgraded model, not the old one", () => {
+    const res = calculateLineCost({
+      id: "t2",
+      label: "Nightly ticket tagger",
+      modelId: "gpt-4o",
+      monthlyRequests: 200_000,
+      avgInputTokens: 1_000,
+      avgOutputTokens: 100,
+      taskType: "classification",
+      quality: "cheapest",
+      repeatedPrefixPct: 50,
+      batchEligiblePct: 100,
+    });
+
+    const leverSum =
+      res.levers.downgrade +
+      res.levers.caching +
+      res.levers.batch +
+      res.levers.routing +
+      res.levers.meterline;
+
+    // Total savings must match baseline minus optimized (within $0.05 rounding tolerance)
+    expect(
+      Math.abs(res.currentMonthlyCost - res.optimizedMonthlyCost - leverSum)
+    ).toBeLessThanOrEqual(0.05);
+
+    // Since 100% is batch-eligible, routing must be $0 (no double-counting)
+    expect(res.levers.routing).toBe(0);
+    // Caching must be small because it applies to the downgraded model (~$0.075/1M), not GPT-4o ($2.50/1M)
+    expect(res.levers.caching).toBeLessThan(10);
+  });
+
+  it("respects frontier quality floor and does not recommend ultra-cheap models for frontier code", () => {
+    const res = calculateLineCost({
+      id: "t3",
+      label: "PR code reviewer",
+      modelId: "claude-opus-5.5",
+      monthlyRequests: 10_000,
+      avgInputTokens: 2_000,
+      avgOutputTokens: 500,
+      taskType: "code",
+      quality: "frontier",
+      repeatedPrefixPct: 30,
+      batchEligiblePct: 0,
+    });
+
+    expect(["gpt-oss-20b", "gemini-flash-lite"]).not.toContain(
+      res.recommendedModel.id
+    );
+    expect(res.recommendedModel.taskSupport.code).toBe("frontier");
+  });
+
+  it("avoids double-counting existing provider cache hits (alreadyCachedPct)", () => {
+    const res = calculateLineCost({
+      id: "t4",
+      label: "Subagent loop",
+      modelId: "claude-sonnet-5.5",
+      monthlyRequests: 50_000,
+      avgInputTokens: 2_000,
+      avgOutputTokens: 100,
+      taskType: "agentic",
+      quality: "frontier",
+      repeatedPrefixPct: 60,
+      alreadyCachedPct: 60,
+      batchEligiblePct: 0,
+    });
+
+    expect(res.levers.caching).toBe(0);
+  });
+
+  it("returns top three eligible model options sorted by monthly cost", () => {
+    const res = calculateLineCost({
+      id: "t5",
+      label: "RAG assistant",
+      modelId: "gpt-4o",
+      monthlyRequests: 50_000,
+      avgInputTokens: 2_000,
+      avgOutputTokens: 300,
+      taskType: "rag",
+      quality: "good_enough",
+      repeatedPrefixPct: 40,
+      batchEligiblePct: 0,
+    });
+
+    expect(res.topThreeOptions).toHaveLength(3);
+    expect(res.topThreeOptions[0].monthlyCost).toBeLessThanOrEqual(
+      res.topThreeOptions[1].monthlyCost
+    );
+    expect(res.topThreeOptions[1].monthlyCost).toBeLessThanOrEqual(
+      res.topThreeOptions[2].monthlyCost
+    );
+  });
+
+  it("classifies high-savings (>=$1,000/mo) and already-efficient (<$50/mo) reports honestly", () => {
+    const high = calculateCostReport([
+      {
+        id: "h1",
+        label: "Heavy bot",
+        modelId: "claude-opus-5.5",
+        monthlyRequests: 500_000,
+        avgInputTokens: 1_500,
+        avgOutputTokens: 400,
+        taskType: "chat",
+        quality: "good_enough",
+        repeatedPrefixPct: 50,
+        batchEligiblePct: 0,
+      },
+    ]);
+    expect(high.savingsTier).toBe("high_savings");
+
+    const low = calculateCostReport([
+      {
+        id: "l1",
+        label: "Tiny hobby job",
+        modelId: "gpt-4o-mini",
+        monthlyRequests: 5_000,
+        avgInputTokens: 500,
+        avgOutputTokens: 100,
+        taskType: "classification",
+        quality: "cheapest",
+        repeatedPrefixPct: 0,
+        batchEligiblePct: 0,
+      },
+    ]);
+    expect(low.savingsTier).toBe("already_efficient");
+  });
+
+  it("handles zero or invalid negative token inputs safely without NaN", () => {
+    const res = calculateLineCost({
+      id: "z1",
+      label: "Empty line",
+      modelId: "gpt-4o",
+      monthlyRequests: 0,
+      avgInputTokens: -100,
+      avgOutputTokens: 0,
+      taskType: "chat",
+      quality: "good_enough",
+      repeatedPrefixPct: 120,
+      batchEligiblePct: -10,
+    });
+
+    expect(Number.isNaN(res.currentMonthlyCost)).toBe(false);
+    expect(res.currentMonthlyCost).toBe(0);
+    expect(res.optimizedMonthlyCost).toBe(0);
+  });
+});

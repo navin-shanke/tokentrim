@@ -6,3 +6,10 @@
 **Learned:** Clarified the assignment rubric (25% entrepreneurial thinking, 5+ commit days, 3 real customer interviews, deterministic cost math) and modern dev-calculator UX patterns (progressive disclosure, explicit plain-English vs manual mode toggle).
 **Stuck on:** Need to complete Day 2 pricing verification for 6+ providers and schedule 3 real customer conversations.
 **Tomorrow:** Research and lock `PRICING_SOURCES.md` + `MODEL_TIERS.md`, build the deterministic cost engine with 8+ unit tests, and reach out/interview developers who pay for LLM APIs.
+
+## Day 2 — 2026-12-16
+**Hours worked:** 2
+**Shipped today:** Verified official pricing and quality tiers for 6 providers / 18 models (`PRICING_SOURCES.md`, `MODEL_TIERS.md`), built the deterministic cost engine (`src/lib/pricing.ts`, `src/lib/cost-engine.ts`) with zero double-counting, wired it live into `src/app/page.tsx`, and wrote 8 new Vitest tests (`src/lib/cost-engine.test.ts`, `TESTS.md` — 9 total passing).
+**Learned:** Real developer interviews (Flowery on OpenRouter Discord, Hélio Arceno on AWS Builder) showed that agentic workloads hit ~165:1 input+cache-to-output ratios and users already have partial cache hits or split context/ops vs. critical reasoning.
+**Stuck on:** Waiting on a 3rd complete customer interview (posted Reddit hook + followed up with Zubair).
+**Tomorrow:** Build `/api/intake` (Gemini/Groq free tier + Zod validation + IP rate limit + <=$5/day cap + manual fallback) and `PROMPTS.md`, plus >=2 LLM validation tests.
