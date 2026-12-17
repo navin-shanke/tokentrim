@@ -25,3 +25,16 @@
 - **Most Surprising Insight:** Even with ~94.6% cache reads (`70M / 74M`), flagship token costs still hurt—the real fix was routing **context-reading & operationalizing** to a cheaper model and keeping **critical tasks** on frontier models.
 - **Product Change in TokenTrim:**
   - Frame Smart Routing explicitly around **"Context/Ops on small model + Critical reasoning on frontier model"** in `MODEL_TIERS.md` and the Results breakdown.
+
+## Interview 3 — Yukta Thakur (AWS Builder Center, 2026-12-16)
+- **Handle / Name:** `Yukta Thakur`
+- **Role / Stage:** AI Builder (side projects in healthcare, agriculture, and recruitment)
+- **Monthly LLM Spend:** Minimal API spending / free-tier & cost-effective models
+- **Direct Quotes:**
+  1. `"choosing the right model for each task is just as important as choosing the most capable one."`
+  2. `"Mostly exploring free-tier and cost-effective models based on accuracy and performance."`
+  3. `"Model downgrading and smart routing seem particularly useful for reducing costs."`
+  4. `"The biggest challenge is predicting token consumption and estimating costs as agentic workflows scale."`
+- **Most Surprising Insight:** Even low-spend / early builders struggle most with **forecasting token growth as agentic workflows scale**, not just current-day pricing.
+- **Product Change in TokenTrim:**
+  - Keep honest `<$50/mo` ("already efficient" + price-drop alert) messaging prominent, and highlight how TokenTrim lets builders model **agentic scaling** before bills spike.

@@ -9,11 +9,13 @@ import {
   TaskType,
 } from "@/lib/pricing";
 import { calculateCostReport, WorkloadLineInput } from "@/lib/cost-engine";
+import { InferableField, MAX_INTAKE_CHARS } from "@/lib/intake";
 
 type InputMode = "plain" | "manual";
 
 interface UIWorkloadLine extends WorkloadLineInput {
   provider: ProviderId;
+  inferredFields?: InferableField[];
 }
 
 const STORAGE_KEY = "tokentrim.workload.v2";
@@ -108,48 +110,128 @@ const ARCHETYPES: Array<{
 
 const DEFAULT_LINES: UIWorkloadLine[] = ARCHETYPES[0].lines;
 
+function sanitizeLine(raw: Partial<UIWorkloadLine>, idx: number): UIWorkloadLine {
+  const validModel =
+    MODELS.find((m) => m.id === raw.modelId) ?? MODELS[0];
+  const repeatedPrefixPct = Math.min(
+    95,
+    Math.max(0, Number(raw.repeatedPrefixPct) || 0)
+  );
+  const alreadyCachedPct = Math.min(
+    repeatedPrefixPct,
+    Math.max(0, Number(raw.alreadyCachedPct) || 0)
+  );
+  const validTasks: TaskType[] = [
+    "chat",
+    "classification",
+    "summarisation",
+    "code",
+    "rag",
+    "agentic",
+  ];
+  const validQualities: QualityTier[] = [
+    "frontier",
+    "good_enough",
+    "cheapest",
+  ];
+
+  return {
+    id: typeof raw.id === "string" && raw.id ? raw.id : `line-${idx + 1}`,
+    label:
+      typeof raw.label === "string" && raw.label.trim()
+        ? raw.label
+        : `Workload line ${idx + 1}`,
+    provider: validModel.provider,
+    modelId: validModel.id,
+    monthlyRequests: Math.max(0, Number(raw.monthlyRequests) || 0),
+    avgInputTokens: Math.max(0, Number(raw.avgInputTokens) || 0),
+    avgOutputTokens: Math.max(0, Number(raw.avgOutputTokens) || 0),
+    taskType: validTasks.includes(raw.taskType as TaskType)
+      ? (raw.taskType as TaskType)
+      : "chat",
+    quality: validQualities.includes(raw.quality as QualityTier)
+      ? (raw.quality as QualityTier)
+      : "good_enough",
+    repeatedPrefixPct,
+    alreadyCachedPct,
+    batchEligiblePct: Math.min(
+      100,
+      Math.max(0, Number(raw.batchEligiblePct) || 0)
+    ),
+    inferredFields: Array.isArray(raw.inferredFields)
+      ? raw.inferredFields
+      : undefined,
+  };
+}
+
 function loadInitialLines(): UIWorkloadLine[] {
   if (typeof window === "undefined") return DEFAULT_LINES;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_LINES;
-    const parsed = JSON.parse(raw) as UIWorkloadLine[];
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_LINES;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_LINES;
+    return parsed.map((item, idx) =>
+      sanitizeLine((item ?? {}) as Partial<UIWorkloadLine>, idx)
+    );
   } catch {
     return DEFAULT_LINES;
   }
 }
 
 function formatCompact(n: number): string {
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
+  const safe = Number.isFinite(n) ? Math.max(0, n) : 0;
+  if (safe >= 1_000_000_000) return `${(safe / 1_000_000_000).toFixed(2)}B`;
+  if (safe >= 1_000_000) return `${(safe / 1_000_000).toFixed(1)}M`;
+  if (safe >= 1_000) return `${(safe / 1_000).toFixed(1)}K`;
+  return String(Math.round(safe));
 }
 
 function formatUsd(n: number): string {
+  const safe = Number.isFinite(n) ? Math.max(0, n) : 0;
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
-    minimumFractionDigits: n < 10 ? 2 : 0,
-    maximumFractionDigits: n < 10 ? 2 : 0,
-  }).format(n);
+    minimumFractionDigits: safe < 10 ? 2 : 0,
+    maximumFractionDigits: safe < 10 ? 2 : 0,
+  }).format(safe);
+}
+
+function InferredTag({ show }: { show: boolean }) {
+  if (!show) return null;
+  return (
+    <span className="ml-1.5 rounded bg-[#FFF7ED] border border-[#C2410C]/40 px-1 py-0.5 font-mono text-[9px] font-semibold text-[#C2410C]">
+      INFERRED
+    </span>
+  );
 }
 
 export default function HomePage() {
-  const [mode, setMode] = useState<InputMode>("manual");
+  const [mode, setMode] = useState<InputMode>("plain");
   const [plainText, setPlainText] = useState("");
-  const [lines, setLines] = useState<UIWorkloadLine[]>(() => loadInitialLines());
+  const [lines, setLines] = useState<UIWorkloadLine[]>(DEFAULT_LINES);
+  const [hasHydrated, setHasHydrated] = useState(false);
   const [expandedAdvanced, setExpandedAdvanced] = useState<Record<string, boolean>>({});
+  const [isParsing, setIsParsing] = useState(false);
+  const [pendingReview, setPendingReview] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
   useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      setLines(loadInitialLines());
+      setHasHydrated(true);
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, []);
+
+  useEffect(() => {
+    if (!hasHydrated) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(lines));
     } catch {
       // Ignore storage quota errors in private browsing.
     }
-  }, [lines]);
+  }, [lines, hasHydrated]);
 
   const report = useMemo(() => calculateCostReport(lines), [lines]);
 
@@ -188,6 +270,7 @@ export default function HomePage() {
     if (!found) return;
     setPlainText(found.plainText);
     setLines(found.lines);
+    setPendingReview(false);
     setStatusNote(`Loaded "${found.badge}" into intake and cost ledger.`);
   }
 
@@ -199,7 +282,11 @@ export default function HomePage() {
     setLines((prev) =>
       prev.map((line) => {
         if (line.id !== id) return line;
-        const updated = { ...line, [key]: value };
+        const updated: UIWorkloadLine = {
+          ...line,
+          [key]: value,
+          inferredFields: line.inferredFields?.filter((f) => f !== key),
+        };
         if (key === "provider") {
           const firstForProvider = MODELS.find((m) => m.provider === value);
           if (firstForProvider) updated.modelId = firstForProvider.id;
@@ -242,6 +329,7 @@ export default function HomePage() {
   function resetAll() {
     setPlainText("");
     setLines(DEFAULT_LINES);
+    setPendingReview(false);
     setStatusNote("Ledger reset to default workload.");
     try {
       window.localStorage.removeItem(STORAGE_KEY);
@@ -250,16 +338,60 @@ export default function HomePage() {
     }
   }
 
-  function handleParsePreview() {
-    if (!plainText.trim()) {
+  async function handleParseIntake() {
+    const trimmed = plainText.trim();
+    if (!trimmed) {
       setStatusNote(
         "Type your workload or click one of the archetype chips above."
       );
       return;
     }
-    setStatusNote(
-      "AI intake (/api/intake with Zod validation) lands on Day 3. Switch to Manual Ledger to inspect live cost calculations now."
-    );
+
+    setIsParsing(true);
+    setStatusNote("Parsing workload...");
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
+
+    try {
+      const res = await fetch("/api/intake", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({ description: trimmed }),
+      });
+      const data = (await res.json()) as {
+        fallback?: boolean;
+        error?: string;
+        lines?: UIWorkloadLine[];
+      };
+
+      if (!res.ok || data.fallback || !data.lines?.length) {
+        setMode("manual");
+        setPendingReview(false);
+        setStatusNote(
+          data.error ??
+            "Could not parse with AI. Switched to Manual Ledger so you can edit directly."
+        );
+        return;
+      }
+
+      setLines(data.lines);
+      setMode("manual");
+      setPendingReview(true);
+      setStatusNote(
+        `Extracted ${data.lines.length} workload ${data.lines.length === 1 ? "line" : "lines"}. Review any INFERRED fields below, then confirm to calculate savings.`
+      );
+    } catch {
+      setMode("manual");
+      setPendingReview(false);
+      setStatusNote(
+        "Network error reaching AI intake. Switched to Manual Ledger."
+      );
+    } finally {
+      window.clearTimeout(timeoutId);
+      setIsParsing(false);
+    }
   }
 
   return (
@@ -268,9 +400,23 @@ export default function HomePage() {
       <header className="border-b border-[#D1D3CB] bg-[#FDFDF8]">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <span className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#111827] bg-[#111827] text-[#FDFDF8] font-mono text-xs font-bold">
-              TT
-            </span>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 32 32"
+              fill="none"
+              className="h-7 w-7 shrink-0"
+            >
+              <rect width="32" height="32" rx="4" fill="#111827" />
+              <path
+                d="M5.5 8.5H15.5V11.5H12V23.5H9V11.5H5.5V8.5Z"
+                fill="#FDFDF8"
+              />
+              <path
+                d="M16.5 8.5H26.5V11.5H23V23.5H20V11.5H16.5V8.5Z"
+                fill="#C2410C"
+              />
+              <rect x="6" y="25.5" width="20" height="2" fill="#047857" />
+            </svg>
             <span className="font-semibold tracking-tight text-[#111827]">
               TokenTrim
             </span>
@@ -284,7 +430,7 @@ export default function HomePage() {
             <span className="hidden md:inline text-[#D1D3CB]">|</span>
             <span className="hidden sm:inline">6 PROVIDERS · 18 MODELS</span>
             <span className="rounded border border-[#D1D3CB] bg-[#EEEFE9] px-2 py-0.5 text-[#111827] font-medium">
-              DAY 2 ENGINE LIVE
+              DAY 3 INTAKE + ENGINE
             </span>
           </div>
         </div>
@@ -389,15 +535,21 @@ export default function HomePage() {
             {mode === "plain" ? (
               <div className="mt-5 space-y-4">
                 <div>
-                  <label
-                    htmlFor="plain-workload"
-                    className="block text-sm font-semibold text-[#111827] mb-1.5"
-                  >
-                    Describe your LLM traffic in plain English
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label
+                      htmlFor="plain-workload"
+                      className="block text-sm font-semibold text-[#111827]"
+                    >
+                      Describe your LLM traffic in plain English
+                    </label>
+                    <span className="font-mono text-[11px] text-[#6B7280]">
+                      {plainText.length}/{MAX_INTAKE_CHARS}
+                    </span>
+                  </div>
                   <textarea
                     id="plain-workload"
                     rows={4}
+                    maxLength={MAX_INTAKE_CHARS}
                     value={plainText}
                     onChange={(e) => setPlainText(e.target.value)}
                     placeholder={ARCHETYPES[0].plainText}
@@ -412,10 +564,11 @@ export default function HomePage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
-                    onClick={handleParsePreview}
-                    className="rounded bg-[#C2410C] hover:bg-[#9A3412] px-4 py-2.5 text-sm font-semibold text-white transition focus:outline-none focus:ring-2 focus:ring-[#C2410C]/40"
+                    disabled={isParsing}
+                    onClick={handleParseIntake}
+                    className="rounded bg-[#C2410C] hover:bg-[#9A3412] disabled:opacity-60 px-4 py-2.5 text-sm font-semibold text-white transition focus:outline-none focus:ring-2 focus:ring-[#C2410C]/40"
                   >
-                    Parse Workload &rarr;
+                    {isParsing ? "Parsing..." : "Parse Workload →"}
                   </button>
                   <button
                     type="button"
@@ -428,11 +581,36 @@ export default function HomePage() {
               </div>
             ) : (
               <div className="mt-5 space-y-4">
+                {pendingReview && (
+                  <div className="rounded border border-[#C2410C] bg-[#FFF7ED] p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="text-xs text-[#9A3412]">
+                      <strong>Review Extracted Fields:</strong> Values marked{" "}
+                      <span className="rounded bg-white border border-[#C2410C]/40 px-1 py-0.5 font-mono text-[10px] font-semibold">
+                        INFERRED
+                      </span>{" "}
+                      were estimated by AI. Edit anything, then confirm to run
+                      cost math.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingReview(false);
+                        setStatusNote(
+                          "Workload confirmed. Deterministic savings calculated."
+                        );
+                      }}
+                      className="rounded bg-[#C2410C] hover:bg-[#9A3412] px-3.5 py-2 text-xs font-semibold text-white"
+                    >
+                      Confirm &amp; Calculate Savings &rarr;
+                    </button>
+                  </div>
+                )}
                 {lines.map((line, index) => {
                   const providerModels = MODELS.filter(
                     (m) => m.provider === line.provider
                   );
-                  const lineResult = report.lines[index];
+                  const lineResult = pendingReview ? undefined : report.lines[index];
+                  const inferred = new Set(line.inferredFields ?? []);
 
                   return (
                     <div
@@ -514,6 +692,7 @@ export default function HomePage() {
                             className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                           >
                             Current Model
+                            <InferredTag show={inferred.has("modelId")} />
                           </label>
                           <select
                             id={`${line.id}-model`}
@@ -537,6 +716,7 @@ export default function HomePage() {
                             className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                           >
                             Requests / Month
+                            <InferredTag show={inferred.has("monthlyRequests")} />
                           </label>
                           <input
                             id={`${line.id}-requests`}
@@ -560,6 +740,7 @@ export default function HomePage() {
                             className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                           >
                             Avg Input Tokens (~{Math.round((line.avgInputTokens || 0) * 0.75)} words)
+                            <InferredTag show={inferred.has("avgInputTokens")} />
                           </label>
                           <input
                             id={`${line.id}-in`}
@@ -583,6 +764,7 @@ export default function HomePage() {
                             className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                           >
                             Avg Output Tokens (~{Math.round((line.avgOutputTokens || 0) * 0.75)} words)
+                            <InferredTag show={inferred.has("avgOutputTokens")} />
                           </label>
                           <input
                             id={`${line.id}-out`}
@@ -606,6 +788,7 @@ export default function HomePage() {
                             className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                           >
                             Task Type
+                            <InferredTag show={inferred.has("taskType")} />
                           </label>
                           <select
                             id={`${line.id}-task`}
@@ -638,6 +821,7 @@ export default function HomePage() {
                             className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
                           >
                             Quality Floor
+                            <InferredTag show={inferred.has("quality")} />
                           </label>
                           <select
                             id={`${line.id}-quality`}
@@ -819,38 +1003,48 @@ export default function HomePage() {
             </div>
 
             {/* Headline Spend & Savings */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded border border-[#D1D3CB] bg-[#FDFDF8] p-3">
-                <p className="font-mono text-[10px] uppercase text-[#6B7280]">
-                  Current Monthly
-                </p>
-                <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#111827]">
-                  {formatUsd(report.currentMonthlySpend)}
-                </p>
+            {pendingReview ? (
+              <div className="rounded border border-[#C2410C] bg-[#FFF7ED] p-4 text-xs text-[#9A3412]">
+                <strong>Awaiting Review:</strong> Confirm or edit the extracted
+                fields on the left to calculate exact monthly and annual
+                savings.
               </div>
-              <div className="rounded border border-[#047857] bg-[#FDFDF8] p-3">
-                <p className="font-mono text-[10px] uppercase text-[#047857]">
-                  Optimized Monthly
-                </p>
-                <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#047857]">
-                  {formatUsd(report.optimizedMonthlySpend)}
-                </p>
-              </div>
-            </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded border border-[#D1D3CB] bg-[#FDFDF8] p-3">
+                    <p className="font-mono text-[10px] uppercase text-[#6B7280]">
+                      Current Monthly
+                    </p>
+                    <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#111827]">
+                      {formatUsd(report.currentMonthlySpend)}
+                    </p>
+                  </div>
+                  <div className="rounded border border-[#047857] bg-[#FDFDF8] p-3">
+                    <p className="font-mono text-[10px] uppercase text-[#047857]">
+                      Optimized Monthly
+                    </p>
+                    <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-[#047857]">
+                      {formatUsd(report.optimizedMonthlySpend)}
+                    </p>
+                  </div>
+                </div>
 
-            <div className="rounded border border-[#D1D3CB] bg-white p-3.5 flex items-center justify-between">
-              <div>
-                <p className="font-mono text-[10px] uppercase text-[#6B7280]">
-                  Annual Savings
-                </p>
-                <p className="font-mono text-xl font-bold tabular-nums text-[#C2410C]">
-                  {formatUsd(report.annualSavings)}/yr
-                </p>
-              </div>
-              <span className="font-mono text-xs font-semibold text-[#047857]">
-                -{formatUsd(report.monthlySavings)}/mo
-              </span>
-            </div>
+                <div className="rounded border border-[#D1D3CB] bg-white p-3.5 flex items-center justify-between">
+                  <div>
+                    <p className="font-mono text-[10px] uppercase text-[#6B7280]">
+                      Annual Savings
+                    </p>
+                    <p className="font-mono text-xl font-bold tabular-nums text-[#C2410C]">
+                      {formatUsd(report.annualSavings)}/yr
+                    </p>
+                  </div>
+                  <span className="font-mono text-xs font-semibold text-[#047857]">
+                    -{formatUsd(report.monthlySavings)}/mo
+                  </span>
+                </div>
+              </>
+            )}
 
             {/* Proportional Token Anatomy Bar */}
             <div className="space-y-2">

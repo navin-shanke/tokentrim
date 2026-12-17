@@ -25,3 +25,11 @@
 7. **Customer-Driven Engine Enhancements (Flowery & Hélio Arceno)**
    - *Choice:* Added `alreadyCachedPct` input, a `165:1` agentic subagent archetype, and explicit 40% context/ops routing rationale.
    - *Why:* Grounded directly in real-world usage shared by Interview #1 and #2.
+
+## Iteration 2 — Plain-English AI Intake & Guardrails (2026-12-17)
+8. **Gemini 3.5 Flash-Lite + Strict Enum Zod Validation**
+   - *Choice:* Server-side `/api/intake` using `gemini-3.5-flash-lite` with `responseMimeType: "application/json"` and `IntakeResponseSchema` validating against exact `MODELS` IDs.
+   - *Why:* Zero client secret exposure, predictable JSON structure, and automatic fallback to Manual Ledger when `GEMINI_API_KEY` is absent or quota/timeout hits.
+9. **Mandatory Review-Before-Calculate State (`pendingReview`)**
+   - *Choice:* Extracted lines render with `INFERRED` badges and pause cost calculation until the user clicks `Confirm & Calculate Savings`.
+   - *Why:* Satisfies assignment requirement and prevents users from trusting unverified AI token guesses.

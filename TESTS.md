@@ -20,3 +20,8 @@ npm test
 | `src/lib/cost-engine.test.ts` | `handles zero or invalid negative token inputs safely without NaN` | Edge-case clamping for negative/zero inputs. |
 
 *(Day 3 will add `>= 2` tests validating the Zod schema and manual-form fallback for `/api/intake`.)*
+
+| `src/lib/intake.test.ts` | `parses valid structured JSON (including markdown fences) and clamps alreadyCachedPct` | Verifies Zod validation, fence stripping, provider mapping, and `alreadyCachedPct <= repeatedPrefixPct` clamping. |
+| `src/lib/intake.test.ts` | `rejects non-JSON and invalid-schema LLM responses cleanly for manual fallback` | Verifies non-JSON and invalid model/negative inputs trigger clean fallback instead of crashing. |
+| `src/lib/intake.test.ts` | `enforces per-IP rate limit and hard daily request cap` | Verifies 10 req/hr IP rate limit and 500 req/day cap (well under $5/day). |
+| `src/lib/intake.test.ts` | `unwraps single-element array-wrapped Gemini responses [{ lines: [...] }]` | Handles Gemini's real-world quirk of wrapping the JSON object in an array. |

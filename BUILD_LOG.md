@@ -13,3 +13,10 @@
 **Learned:** Real developer interviews (Flowery on OpenRouter Discord, Hélio Arceno on AWS Builder) showed that agentic workloads hit ~165:1 input+cache-to-output ratios and users already have partial cache hits or split context/ops vs. critical reasoning.
 **Stuck on:** Waiting on a 3rd complete customer interview (posted Reddit hook + followed up with Zubair).
 **Tomorrow:** Build `/api/intake` (Gemini/Groq free tier + Zod validation + IP rate limit + <=$5/day cap + manual fallback) and `PROMPTS.md`, plus >=2 LLM validation tests.
+
+## Day 3 — 2026-12-17
+**Hours worked:** 2
+**Shipped today:** Built Zod-validated Plain-English intake (`src/lib/intake.ts`, `src/app/api/intake/route.ts`) using Gemini (`gemini-3.5-flash-lite`) with 1,500-char limit, 10 req/hr per-IP rate limit, 500 req/day cap (<$0.25/day, well under $5/day), 10s timeout, and manual-form fallback. Wired Review-before-Calculate UI with `INFERRED` badges in `src/app/page.tsx`, wrote `PROMPTS.md`, and added 3 LLM validation/quota tests (`12` total passing).
+**Learned:** Separating `pendingReview` state from calculation makes AI-extracted numbers transparent and prevents silent estimation errors.
+**Stuck on:** Need to create `.env.local` with a real `GEMINI_API_KEY` for live manual testing and connect Supabase + Resend on Day 4.
+**Tomorrow:** Build the dedicated Results breakdown (top-3 model table, lever chart, honest <$50/mo vs >=$1,000/mo CTA), Supabase lead capture, Resend email, `/report/[id]` + dynamic OG image, and deploy to Vercel.
