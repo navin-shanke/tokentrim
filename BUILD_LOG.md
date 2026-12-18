@@ -20,3 +20,10 @@
 **Learned:** Separating `pendingReview` state from calculation makes AI-extracted numbers transparent and prevents silent estimation errors.
 **Stuck on:** Need to create `.env.local` with a real `GEMINI_API_KEY` for live manual testing and connect Supabase + Resend on Day 4.
 **Tomorrow:** Build the dedicated Results breakdown (top-3 model table, lever chart, honest <$50/mo vs >=$1,000/mo CTA), Supabase lead capture, Resend email, `/report/[id]` + dynamic OG image, and deploy to Vercel.
+
+## Day 4 — 2026-12-18
+**Hours worked:** 2
+**Shipped today:** Built the full Results experience (sequential lever contribution chart, per-line Top 3 Model Options table, honest <$50/mo vs >=$1,000/mo CTAs), lead capture + PII-stripped shareable `/report/[id]` (`src/lib/reports.ts`, `src/app/api/reports/route.ts`, `src/app/report/[id]/page.tsx`), dynamic Open Graph PNG card (`src/app/report/[id]/opengraph-image.tsx`), Supabase SQL schema (`references/supabase-schema.sql`), and Resend REST integration. Added 2 report/PII/rate-limit tests (`15` total passing).
+**Learned:** Recomputing `CostReport` deterministically on the server during `POST /api/reports` prevents tampered client totals from ever appearing on public share URLs.
+**Stuck on:** Waiting to add `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `RESEND_API_KEY` tomorrow before deploying to Vercel (in-memory store handles local/demo cleanly in the meantime).
+**Tomorrow:** Connect Supabase + Resend keys, deploy live to Vercel, apply final interview-driven copy/UX polish, and write all 5 entrepreneurial docs (`CUSTOMER_CONVERSATIONS.md`, `GTM.md`, `UNIT_ECONOMICS.md`, `LANDING_COPY.md`, `METRICS.md`).

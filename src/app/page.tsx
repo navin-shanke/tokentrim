@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { CopyShareButton } from "@/components/CopyShareButton";
 import {
   MODELS,
   PROVIDERS,
@@ -215,6 +217,19 @@ export default function HomePage() {
   const [isParsing, setIsParsing] = useState(false);
   const [pendingReview, setPendingReview] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [leadEmail, setLeadEmail] = useState("");
+  const [leadCompany, setLeadCompany] = useState("");
+  const [leadRole, setLeadRole] = useState("");
+  const [leadSpendBand, setLeadSpendBand] = useState<
+    "" | "under_100" | "100_to_1k" | "1k_to_10k" | "over_10k"
+  >("");
+  const [isSavingReport, setIsSavingReport] = useState(false);
+  const [savedReport, setSavedReport] = useState<{
+    id: string;
+    publicPath: string;
+    emailSent: boolean;
+  } | null>(null);
+  const [leadError, setLeadError] = useState<string | null>(null);
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
@@ -394,6 +409,57 @@ export default function HomePage() {
     }
   }
 
+  async function handleSaveReport(e: React.FormEvent) {
+    e.preventDefault();
+    setLeadError(null);
+    setIsSavingReport(true);
+    try {
+      const res = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: leadEmail,
+          companyName: leadCompany,
+          role: leadRole,
+          spendBand: leadSpendBand,
+          alertOnly: report.savingsTier === "already_efficient",
+          lines: lines.map((l) => ({
+            id: l.id,
+            label: l.label,
+            modelId: l.modelId,
+            monthlyRequests: l.monthlyRequests,
+            avgInputTokens: l.avgInputTokens,
+            avgOutputTokens: l.avgOutputTokens,
+            taskType: l.taskType,
+            quality: l.quality,
+            repeatedPrefixPct: l.repeatedPrefixPct,
+            alreadyCachedPct: l.alreadyCachedPct ?? 0,
+            batchEligiblePct: l.batchEligiblePct,
+          })),
+        }),
+      });
+      const data = (await res.json()) as {
+        id?: string;
+        publicPath?: string;
+        emailSent?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !data.id || !data.publicPath) {
+        setLeadError(data.error ?? "Could not save report. Check your email.");
+        return;
+      }
+      setSavedReport({
+        id: data.id,
+        publicPath: data.publicPath,
+        emailSent: Boolean(data.emailSent),
+      });
+    } catch {
+      setLeadError("Network error saving report. Please try again.");
+    } finally {
+      setIsSavingReport(false);
+    }
+  }
+
   return (
     <div className="min-h-screen flex flex-col">
       {/* Top Engineering Telemetry Bar */}
@@ -430,7 +496,7 @@ export default function HomePage() {
             <span className="hidden md:inline text-[#D1D3CB]">|</span>
             <span className="hidden sm:inline">6 PROVIDERS · 18 MODELS</span>
             <span className="rounded border border-[#D1D3CB] bg-[#EEEFE9] px-2 py-0.5 text-[#111827] font-medium">
-              DAY 3 INTAKE + ENGINE
+              DAY 4 RESULTS + SHARE
             </span>
           </div>
         </div>
@@ -1095,63 +1161,287 @@ export default function HomePage() {
                 </span>
               </div>
 
-              <div className="font-mono text-xs space-y-2">
-                <div className="flex justify-between py-1 border-b border-dashed border-[#D1D3CB]">
-                  <span className="text-[#374151]">01. Model Downgrade</span>
-                  <span className="tabular-nums font-semibold text-[#111827]">
-                    -{formatUsd(report.leverTotals.downgrade)}
-                  </span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-dashed border-[#D1D3CB]">
-                  <span className="text-[#374151]">02. Prompt Caching</span>
-                  <span className="tabular-nums font-semibold text-[#111827]">
-                    -{formatUsd(report.leverTotals.caching)}
-                  </span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-dashed border-[#D1D3CB]">
-                  <span className="text-[#374151]">03. 24h Batch Pricing</span>
-                  <span className="tabular-nums font-semibold text-[#111827]">
-                    -{formatUsd(report.leverTotals.batch)}
-                  </span>
-                </div>
-                <div className="flex justify-between py-1 border-b border-dashed border-[#D1D3CB]">
-                  <span className="text-[#374151]">04. Smart Routing (40%)</span>
-                  <span className="tabular-nums font-semibold text-[#111827]">
-                    -{formatUsd(report.leverTotals.routing)}
-                  </span>
-                </div>
-                <div className="flex justify-between pt-1 font-semibold text-[#047857]">
-                  <span>05. Meterline Committed (-20%)</span>
-                  <span className="tabular-nums">
-                    -{formatUsd(report.leverTotals.meterline)}
-                  </span>
-                </div>
+              <div className="font-mono text-xs space-y-2.5">
+                {[
+                  { label: "01. Model Downgrade", val: report.leverTotals.downgrade, accent: false },
+                  { label: "02. Prompt Caching", val: report.leverTotals.caching, accent: false },
+                  { label: "03. 24h Batch Pricing", val: report.leverTotals.batch, accent: false },
+                  { label: "04. Smart Routing (40%)", val: report.leverTotals.routing, accent: false },
+                  { label: "05. Meterline Committed (-20%)", val: report.leverTotals.meterline, accent: true },
+                ].map((lever) => {
+                  const maxVal = Math.max(
+                    1,
+                    report.leverTotals.downgrade,
+                    report.leverTotals.caching,
+                    report.leverTotals.batch,
+                    report.leverTotals.routing,
+                    report.leverTotals.meterline
+                  );
+                  const barPct = Math.round((lever.val / maxVal) * 100);
+                  return (
+                    <div key={lever.label} className="space-y-1">
+                      <div
+                        className={`flex justify-between ${
+                          lever.accent
+                            ? "font-semibold text-[#047857]"
+                            : "text-[#374151]"
+                        }`}
+                      >
+                        <span>{lever.label}</span>
+                        <span className="tabular-nums font-semibold text-[#111827]">
+                          -{formatUsd(lever.val)}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-sm bg-[#FDFDF8] border border-[#D1D3CB] overflow-hidden">
+                        <div
+                          style={{ width: `${barPct}%` }}
+                          className={`h-full ${
+                            lever.accent ? "bg-[#047857]" : "bg-[#C2410C]"
+                          }`}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
             {report.savingsTier === "high_savings" && (
               <div className="rounded border border-[#C2410C] bg-[#FFF7ED] p-3 text-xs text-[#9A3412]">
-                <strong>High-Savings Workload (&ge;$1,000/mo):</strong> Book a
-                Meterline committed-capacity review on Day 4 to lock in extra
-                20% savings.
+                <strong>High-Savings Workload (&ge;$1,000/mo):</strong> Save
+                your report below to book a Meterline committed-capacity review
+                and capture the extra 20% discount.
               </div>
             )}
             {report.savingsTier === "already_efficient" && (
               <div className="rounded border border-[#D1D3CB] bg-[#FDFDF8] p-3 text-xs text-[#374151]">
                 <strong>Already Efficient (&lt;$50/mo savings):</strong> Your
-                stack is lean. Price-drop alerts land on Day 4.
+                stack is already lean—we won&apos;t invent fake savings. Sign up
+                below for price-drop alerts.
               </div>
             )}
           </aside>
         </div>
 
-        {/* 04 / QUICK GUIDE TO EVERY OPTION */}
+        {/* 04 / TOP 3 MODEL COMPARISON & SAVE / SHARE REPORT */}
+        {!pendingReview && (
+          <section
+            aria-label="Top model options and report sharing"
+            className="mt-10 border-t border-[#D1D3CB] pt-7 space-y-8"
+          >
+            <div>
+              <p className="font-mono text-xs uppercase tracking-widest text-[#6B7280] mb-4">
+                04 {"//"} TOP 3 MODEL OPTIONS PER WORKLOAD LINE
+              </p>
+              <div className="space-y-4">
+                {report.lines.map((lineRes, i) => (
+                  <div
+                    key={lineRes.id}
+                    className="rounded border border-[#D1D3CB] bg-white p-4 sm:p-5 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[#D1D3CB] pb-2">
+                      <span className="font-mono text-xs font-semibold text-[#111827]">
+                        LINE_0{i + 1} {"//"} {lineRes.label}
+                      </span>
+                      <span className="font-mono text-xs text-[#047857] font-semibold">
+                        Best match: {lineRes.recommendedModel.name}
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="border-b border-[#D1D3CB] font-mono text-[#6B7280]">
+                            <th className="py-2 pr-3">Model</th>
+                            <th className="py-2 pr-3">Provider</th>
+                            <th className="py-2 pr-3">Quality Tier</th>
+                            <th className="py-2 pr-3">Est. Monthly</th>
+                            <th className="py-2">Trade-off</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {lineRes.topThreeOptions.map((opt) => (
+                            <tr
+                              key={opt.modelId}
+                              className="border-b border-dashed border-[#D1D3CB]"
+                            >
+                              <td className="py-2 pr-3 font-semibold text-[#111827]">
+                                {opt.name}
+                              </td>
+                              <td className="py-2 pr-3 text-[#374151]">
+                                {opt.providerName}
+                              </td>
+                              <td className="py-2 pr-3 font-mono text-[#374151]">
+                                {opt.qualityTier}
+                              </td>
+                              <td className="py-2 pr-3 font-mono font-semibold tabular-nums text-[#111827]">
+                                {formatUsd(opt.monthlyCost)}
+                              </td>
+                              <td className="py-2 text-[#4B5563]">
+                                {opt.tradeOff}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Lead Capture & Shareable Report URL (asked AFTER results) */}
+            <div className="rounded border border-[#D1D3CB] bg-[#EEEFE9] p-5 sm:p-6">
+              <div className="max-w-2xl space-y-2 mb-4">
+                <p className="font-mono text-xs uppercase tracking-widest text-[#C2410C]">
+                  05 {"//"} SAVE &amp; SHARE REPORT
+                </p>
+                <h2 className="text-xl font-bold text-[#111827]">
+                  {report.savingsTier === "high_savings"
+                    ? "Lock in your savings & get a shareable audit link"
+                    : report.savingsTier === "already_efficient"
+                      ? "Tell me when prices drop for my stack"
+                      : "Email this audit & generate a public share link"}
+                </h2>
+                <p className="text-xs text-[#374151]">
+                  Public share links strip your email and company name
+                  automatically—only models, volumes, and savings are shown.
+                </p>
+              </div>
+
+              {savedReport ? (
+                <div className="rounded border border-[#047857] bg-white p-4 space-y-3">
+                  <p className="text-sm font-semibold text-[#047857]">
+                    Report saved!{" "}
+                    {savedReport.emailSent
+                      ? "Check your inbox for the link."
+                      : "(Email delivery activates once Resend key is added.)"}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Link
+                      href={savedReport.publicPath}
+                      className="rounded bg-[#C2410C] hover:bg-[#9A3412] px-4 py-2 text-xs font-semibold text-white"
+                    >
+                      Open Public Report &rarr;
+                    </Link>
+                    <CopyShareButton urlPath={savedReport.publicPath} />
+                  </div>
+                </div>
+              ) : (
+                <form
+                  onSubmit={handleSaveReport}
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end"
+                >
+                  <div>
+                    <label
+                      htmlFor="lead-email"
+                      className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
+                    >
+                      Work Email *
+                    </label>
+                    <input
+                      id="lead-email"
+                      type="email"
+                      required
+                      value={leadEmail}
+                      onChange={(e) => setLeadEmail(e.target.value)}
+                      placeholder="you@company.com"
+                      className="w-full rounded border border-[#D1D3CB] bg-white px-3 py-2 text-sm text-[#111827]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="lead-company"
+                      className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
+                    >
+                      Company (Optional)
+                    </label>
+                    <input
+                      id="lead-company"
+                      type="text"
+                      value={leadCompany}
+                      onChange={(e) => setLeadCompany(e.target.value)}
+                      placeholder="Acme AI"
+                      className="w-full rounded border border-[#D1D3CB] bg-white px-3 py-2 text-sm text-[#111827]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="lead-role"
+                      className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
+                    >
+                      Role (Optional)
+                    </label>
+                    <input
+                      id="lead-role"
+                      type="text"
+                      value={leadRole}
+                      onChange={(e) => setLeadRole(e.target.value)}
+                      placeholder="Founder / Eng Lead"
+                      className="w-full rounded border border-[#D1D3CB] bg-white px-3 py-2 text-sm text-[#111827]"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="lead-spend"
+                      className="block font-mono text-[11px] uppercase text-[#374151] mb-1"
+                    >
+                      Monthly Spend Band
+                    </label>
+                    <select
+                      id="lead-spend"
+                      value={leadSpendBand}
+                      onChange={(e) =>
+                        setLeadSpendBand(
+                          e.target.value as
+                            | ""
+                            | "under_100"
+                            | "100_to_1k"
+                            | "1k_to_10k"
+                            | "over_10k"
+                        )
+                      }
+                      className="w-full rounded border border-[#D1D3CB] bg-white px-3 py-2 text-sm text-[#111827]"
+                    >
+                      <option value="">Select band...</option>
+                      <option value="under_100">&lt; $100 / mo</option>
+                      <option value="100_to_1k">$100 – $1,000 / mo</option>
+                      <option value="1k_to_10k">$1,000 – $10,000 / mo</option>
+                      <option value="over_10k">$10,000+ / mo</option>
+                    </select>
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center gap-3 pt-1">
+                    <button
+                      type="submit"
+                      disabled={isSavingReport}
+                      className="rounded bg-[#C2410C] hover:bg-[#9A3412] disabled:opacity-60 px-5 py-2.5 text-sm font-semibold text-white"
+                    >
+                      {isSavingReport
+                        ? "Generating Report..."
+                        : report.savingsTier === "high_savings"
+                          ? "Save Report & Book Meterline Call →"
+                          : report.savingsTier === "already_efficient"
+                            ? "Notify Me on Price Drops →"
+                            : "Save & Generate Share Link →"}
+                    </button>
+                    {leadError && (
+                      <span className="text-xs font-medium text-[#B91C1C]">
+                        {leadError}
+                      </span>
+                    )}
+                  </div>
+                </form>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* 06 / QUICK GUIDE TO EVERY OPTION */}
         <section
           aria-label="What each option means"
           className="mt-10 border-t border-[#D1D3CB] pt-7"
         >
           <p className="font-mono text-xs uppercase tracking-widest text-[#6B7280] mb-4">
-            04 {"//"} WHAT EACH OPTION MEANS
+            06 {"//"} WHAT EACH OPTION MEANS
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
             <div className="rounded border border-[#D1D3CB] bg-white p-4">

@@ -33,3 +33,11 @@
 9. **Mandatory Review-Before-Calculate State (`pendingReview`)**
    - *Choice:* Extracted lines render with `INFERRED` badges and pause cost calculation until the user clicks `Confirm & Calculate Savings`.
    - *Why:* Satisfies assignment requirement and prevents users from trusting unverified AI token guesses.
+
+## Iteration 3 — Results, Lead Capture & Shareable OG Reports (2026-12-18)
+10. **Zero-Dependency Supabase & Resend REST Integration with Safe Fallback**
+    - *Choice:* Use native `fetch` against Supabase PostgREST and Resend APIs when env vars are set, with an in-memory fallback store for local/CI verification.
+    - *Why:* Keeps bundle size minimal (no heavy SDKs), avoids build/runtime crashes when keys aren't configured yet, and preserves PII-stripped `/report/[id]` + dynamic `next/og` images.
+11. **Server-Side Deterministic Recomputation on Save**
+    - *Choice:* `POST /api/reports` accepts `lines` + lead metadata and recomputes `CostReport` on the server rather than trusting client-submitted totals.
+    - *Why:* Prevents spoofed savings figures on public `/report/[id]` and Open Graph cards.

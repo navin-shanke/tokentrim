@@ -25,3 +25,5 @@ npm test
 | `src/lib/intake.test.ts` | `rejects non-JSON and invalid-schema LLM responses cleanly for manual fallback` | Verifies non-JSON and invalid model/negative inputs trigger clean fallback instead of crashing. |
 | `src/lib/intake.test.ts` | `enforces per-IP rate limit and hard daily request cap` | Verifies 10 req/hr IP rate limit and 500 req/day cap (well under $5/day). |
 | `src/lib/intake.test.ts` | `unwraps single-element array-wrapped Gemini responses [{ lines: [...] }]` | Handles Gemini's real-world quirk of wrapping the JSON object in an array. |
+| `src/lib/reports.test.ts` | `validates lead email and strips PII (email, companyName) from public report view` | Verifies server-side report creation and that public `/report/[id]` omits email/company. |
+| `src/lib/reports.test.ts` | `enforces per-IP rate limit on report creation` | Verifies 10 reports/hour/IP abuse protection on `/api/reports`. |
