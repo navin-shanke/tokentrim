@@ -38,8 +38,14 @@ export interface LineCostResult {
   currentModel: ModelSpec;
   recommendedModel: ModelSpec;
   currentMonthlyCost: number;
+  /** Monthly cost after independent optimizations (model switch, caching, batch, routing) */
   optimizedMonthlyCost: number;
+  /** Monthly savings from independent optimizations only (excludes Meterline discount) */
   monthlySavings: number;
+  /** Optional Meterline -20% committed-capacity monthly discount on top of independent optimizations */
+  meterlineMonthlySavings: number;
+  /** Final monthly cost if Meterline -20% committed capacity is also applied */
+  withMeterlineMonthlyCost: number;
   reason: string;
   routingSplitNote: string | null;
   levers: {
@@ -54,9 +60,16 @@ export interface LineCostResult {
 
 export interface CostReport {
   currentMonthlySpend: number;
+  /** Monthly spend after independent optimizations (excludes Meterline) */
   optimizedMonthlySpend: number;
+  /** Monthly savings from independent optimizations only */
   monthlySavings: number;
+  /** Annual savings from independent optimizations only */
   annualSavings: number;
+  /** Optional Meterline -20% discount (monthly & annual) */
+  meterlineMonthlySavings: number;
+  withMeterlineMonthlySpend: number;
+  withMeterlineAnnualSavings: number;
   savingsTier: "high_savings" | "standard" | "already_efficient";
   leverTotals: {
     downgrade: number;
@@ -152,7 +165,7 @@ export function calculateLineCost(line: WorkloadLineInput): LineCostResult {
   const cheapestEligible = eligible[0]?.model ?? currentModel;
   const cheapestEligibleCost = eligible[0]?.cost ?? currentMonthlyCost;
 
-  // Lever 1: Model downgrade (only switch if strictly cheaper)
+  // Lever 1: Model downgrade (only switch if strictly cheaper AND meets required quality)
   const shouldDowngrade = cheapestEligibleCost < currentMonthlyCost;
   const activeModel = shouldDowngrade ? cheapestEligible : currentModel;
   const postDowngradeCost = shouldDowngrade
@@ -170,48 +183,46 @@ export function calculateLineCost(line: WorkloadLineInput): LineCostResult {
   const cachingSavings = totalInputM * netNewCacheShare * cacheRateDelta;
   const postCacheCost = Math.max(0, postDowngradeCost - cachingSavings);
 
-  // Lever 3: 24h Batch pricing (applied to remaining post-cache cost)
+  // Lever 3: 24h Batch pricing (applied strictly to post-cache cost)
   const batchSavings = postCacheCost * batchShare * activeModel.batchDiscount;
   const postBatchCost = Math.max(0, postCacheCost - batchSavings);
 
-  // Lever 4: Smart routing (offload 40% of remaining non-batch traffic for context/ops)
-  const cheapestAny = findEligibleModels(line.taskType, "cheapest")
-    .map((model) => ({
-      model,
-      cost: computeBaseSpend(model, reqs, inTok, outTok, alreadyCachedPct),
-    }))
-    .sort((a, b) => a.cost - b.cost)[0];
-
+  // Lever 4: Smart routing (ONLY to models meeting line.quality on the non-batch share, using exact post-cache cost)
+  const routedCandidate = eligible.find((c) => c.model.id !== activeModel.id && c.cost < postDowngradeCost);
   let routingSavings = 0;
   let routingSplitNote: string | null = null;
-  if (
-    cheapestAny &&
-    cheapestAny.model.id !== activeModel.id &&
-    batchShare < 1 &&
-    postBatchCost > 0
-  ) {
-    // Only route the non-batchable portion so batch & routing don't double-count
+  if (routedCandidate && batchShare < 1 && postBatchCost > 0) {
     const nonBatchFraction = 1 - batchShare;
-    const relativeSavings = Math.max(
-      0,
-      1 - cheapestAny.cost / Math.max(0.0001, postDowngradeCost)
+    const activeNonBatchPostCache = postCacheCost * nonBatchFraction;
+    const routedPostCache = computeBaseSpend(
+      routedCandidate.model,
+      reqs,
+      inTok,
+      outTok,
+      Math.max(alreadyCachedPct, prefixPct)
     );
-    routingSavings =
-      postBatchCost * nonBatchFraction * ROUTING_SMALL_SHARE * relativeSavings;
+    const routedNonBatchPostCache = routedPostCache * nonBatchFraction;
+    routingSavings = Math.max(
+      0,
+      (activeNonBatchPostCache - routedNonBatchPostCache) * ROUTING_SMALL_SHARE
+    );
     if (routingSavings > 0.01) {
-      routingSplitNote = `Route 40% of real-time context/ops traffic to ${cheapestAny.model.name}; keep 60% on ${activeModel.name}.`;
+      routingSplitNote = `Route 40% of real-time context/ops traffic to ${routedCandidate.model.name}; keep 60% on ${activeModel.name}.`;
     }
   }
-  const postRoutingCost = Math.max(0, postBatchCost - routingSavings);
+  const independentOptimizedCost = Math.max(0, postBatchCost - routingSavings);
+  const independentMonthlySavings = Math.max(
+    0,
+    currentMonthlyCost - independentOptimizedCost
+  );
 
-  // Lever 5: Meterline committed capacity (-20% off remaining list spend)
-  const meterlineSavings = postRoutingCost * METERLINE_DISCOUNT;
-  const optimizedMonthlyCost = Math.max(0, postRoutingCost - meterlineSavings);
-  const monthlySavings = Math.max(0, currentMonthlyCost - optimizedMonthlyCost);
+  // Lever 5: Optional Meterline committed capacity (-20% off remaining independent spend)
+  const meterlineSavings = independentOptimizedCost * METERLINE_DISCOUNT;
+  const withMeterlineCost = Math.max(0, independentOptimizedCost - meterlineSavings);
 
   const reason = shouldDowngrade
-    ? `Switch from ${currentModel.name} to ${activeModel.name} for ${line.taskType} (${line.quality.replace("_", " ")}), then stack caching/batching/routing.`
-    : `${currentModel.name} already fits your ${line.quality.replace("_", " ")} floor; savings come from caching, batching, routing, and Meterline.`;
+    ? `Switch from ${currentModel.name} to ${activeModel.name} for ${line.taskType} (${line.quality.replace("_", " ")}), then stack caching and batching.`
+    : `${currentModel.name} already fits your ${line.quality.replace("_", " ")} floor; independent savings come from caching and batching.`;
 
   const topThreeOptions: ModelOptionSummary[] = eligible
     .slice(0, 3)
@@ -230,8 +241,10 @@ export function calculateLineCost(line: WorkloadLineInput): LineCostResult {
     currentModel,
     recommendedModel: activeModel,
     currentMonthlyCost: roundMoney(currentMonthlyCost),
-    optimizedMonthlyCost: roundMoney(optimizedMonthlyCost),
-    monthlySavings: roundMoney(monthlySavings),
+    optimizedMonthlyCost: roundMoney(independentOptimizedCost),
+    monthlySavings: roundMoney(independentMonthlySavings),
+    meterlineMonthlySavings: roundMoney(meterlineSavings),
+    withMeterlineMonthlyCost: roundMoney(withMeterlineCost),
     reason,
     routingSplitNote,
     levers: {
@@ -259,12 +272,22 @@ export function calculateCostReport(lines: WorkloadLineInput[]): CostReport {
   );
   const annualSavings = roundMoney(monthlySavings * 12);
 
+  const meterlineMonthlySavings = roundMoney(
+    results.reduce((s, r) => s + r.meterlineMonthlySavings, 0)
+  );
+  const withMeterlineMonthlySpend = roundMoney(
+    results.reduce((s, r) => s + r.withMeterlineMonthlyCost, 0)
+  );
+  const withMeterlineAnnualSavings = roundMoney(
+    Math.max(0, currentMonthlySpend - withMeterlineMonthlySpend) * 12
+  );
+
   const leverTotals = {
     downgrade: roundMoney(results.reduce((s, r) => s + r.levers.downgrade, 0)),
     caching: roundMoney(results.reduce((s, r) => s + r.levers.caching, 0)),
     batch: roundMoney(results.reduce((s, r) => s + r.levers.batch, 0)),
     routing: roundMoney(results.reduce((s, r) => s + r.levers.routing, 0)),
-    meterline: roundMoney(results.reduce((s, r) => s + r.levers.meterline, 0)),
+    meterline: meterlineMonthlySavings,
   };
 
   const savingsTier =
@@ -279,6 +302,9 @@ export function calculateCostReport(lines: WorkloadLineInput[]): CostReport {
     optimizedMonthlySpend,
     monthlySavings,
     annualSavings,
+    meterlineMonthlySavings,
+    withMeterlineMonthlySpend,
+    withMeterlineAnnualSavings,
     savingsTier,
     leverTotals,
     lines: results,

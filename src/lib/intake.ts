@@ -1,10 +1,15 @@
 import { z } from "zod";
-import { MODELS, ProviderId, getModelById } from "./pricing";
+import { MODELS, ProviderId, WORKLOAD_LIMITS, getModelById } from "./pricing";
 
 export const MAX_INTAKE_CHARS = 1500;
 export const IP_RATE_LIMIT_MAX = 10;
 export const IP_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
-export const DAILY_REQUEST_CAP = 500; // ~<$0.25/day on Gemini Flash, well under $5/day
+export const MAX_DAILY_AI_SPEND_USD = 5.0;
+export const ESTIMATED_COST_PER_PARSE_USD = 0.002;
+export const DAILY_REQUEST_CAP = Math.min(
+  500,
+  Math.floor(MAX_DAILY_AI_SPEND_USD / ESTIMATED_COST_PER_PARSE_USD)
+); // 500 calls/day <= $1.00/day worst-case, strictly under $5/day cap
 
 const MODEL_IDS = MODELS.map((m) => m.id) as [string, ...string[]];
 
@@ -25,9 +30,9 @@ export type InferableField = (typeof INFERABLE_FIELDS)[number];
 export const IntakeLineSchema = z.object({
   label: z.string().trim().min(1).max(80),
   modelId: z.enum(MODEL_IDS),
-  monthlyRequests: z.number().finite().min(1).max(100_000_000),
-  avgInputTokens: z.number().finite().min(1).max(2_000_000),
-  avgOutputTokens: z.number().finite().min(1).max(200_000),
+  monthlyRequests: z.number().finite().min(WORKLOAD_LIMITS.MIN_REQUESTS).max(WORKLOAD_LIMITS.MAX_REQUESTS),
+  avgInputTokens: z.number().finite().min(WORKLOAD_LIMITS.MIN_TOKENS).max(WORKLOAD_LIMITS.MAX_INPUT_TOKENS),
+  avgOutputTokens: z.number().finite().min(WORKLOAD_LIMITS.MIN_TOKENS).max(WORKLOAD_LIMITS.MAX_OUTPUT_TOKENS),
   taskType: z.enum([
     "chat",
     "classification",
@@ -37,14 +42,14 @@ export const IntakeLineSchema = z.object({
     "agentic",
   ]),
   quality: z.enum(["frontier", "good_enough", "cheapest"]),
-  repeatedPrefixPct: z.number().finite().min(0).max(95),
-  alreadyCachedPct: z.number().finite().min(0).max(95).default(0),
-  batchEligiblePct: z.number().finite().min(0).max(100),
+  repeatedPrefixPct: z.number().finite().min(0).max(WORKLOAD_LIMITS.MAX_PREFIX_PCT),
+  alreadyCachedPct: z.number().finite().min(0).max(WORKLOAD_LIMITS.MAX_PREFIX_PCT).default(0),
+  batchEligiblePct: z.number().finite().min(0).max(WORKLOAD_LIMITS.MAX_BATCH_PCT),
   inferredFields: z.array(z.enum(INFERABLE_FIELDS)).default([]),
 });
 
 export const IntakeResponseSchema = z.object({
-  lines: z.array(IntakeLineSchema).min(1).max(6),
+  lines: z.array(IntakeLineSchema).min(1).max(WORKLOAD_LIMITS.MAX_LINES),
 });
 
 export type ValidatedIntakeLine = z.infer<typeof IntakeLineSchema> & {
@@ -182,4 +187,65 @@ export function checkIntakeQuota(
   ipHits.set(ip, recent);
   dailyTracker.count += 1;
   return { allowed: true };
+}
+
+/**
+ * Atomic cross-instance quota check via Supabase RPC `check_and_increment_quota`.
+ * Falls back to in-memory sliding window only if RPC is not deployed or in local/test mode.
+ */
+export async function checkPersistentIntakeQuota(
+  ip: string,
+  nowMs = Date.now()
+): Promise<{ allowed: true } | { allowed: false; reason: "daily_cap" | "rate_limit" }> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+
+  if (url && key && process.env.NODE_ENV !== "test") {
+    const utcDate = new Date(nowMs).toISOString().slice(0, 10);
+    try {
+      const dailyRes = await fetch(`${url}/rest/v1/rpc/check_and_increment_quota`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          p_bucket_key: `intake:daily:${utcDate}`,
+          p_window_seconds: 86400,
+          p_max_hits: DAILY_REQUEST_CAP,
+        }),
+      });
+      if (dailyRes.ok) {
+        const rows = (await dailyRes.json()) as Array<{ allowed?: boolean }>;
+        if (rows[0]?.allowed === false) {
+          return { allowed: false, reason: "daily_cap" };
+        }
+        const ipRes = await fetch(`${url}/rest/v1/rpc/check_and_increment_quota`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            apikey: key,
+            Authorization: `Bearer ${key}`,
+          },
+          body: JSON.stringify({
+            p_bucket_key: `intake:ip:${ip}`,
+            p_window_seconds: Math.round(IP_RATE_LIMIT_WINDOW_MS / 1000),
+            p_max_hits: IP_RATE_LIMIT_MAX,
+          }),
+        });
+        if (ipRes.ok) {
+          const ipRows = (await ipRes.json()) as Array<{ allowed?: boolean }>;
+          if (ipRows[0]?.allowed === false) {
+            return { allowed: false, reason: "rate_limit" };
+          }
+          return { allowed: true };
+        }
+      }
+    } catch {
+      // Fall back to process-local check if RPC is unreachable
+    }
+  }
+
+  return checkIntakeQuota(ip, nowMs);
 }

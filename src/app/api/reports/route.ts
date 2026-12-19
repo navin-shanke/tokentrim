@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   CreateReportSchema,
-  checkReportRateLimit,
+  checkPersistentReportRateLimit,
   createAndSaveReport,
+  getTrustedAppOrigin,
   sendReportEmail,
 } from "@/lib/reports";
 
@@ -12,7 +13,7 @@ export async function POST(req: NextRequest) {
     req.headers.get("x-real-ip") ||
     "unknown";
 
-  if (!checkReportRateLimit(ip)) {
+  if (!(await checkPersistentReportRateLimit(ip))) {
     return NextResponse.json(
       { error: "Too many report requests. Please wait an hour and try again." },
       { status: 429 }
@@ -29,16 +30,23 @@ export async function POST(req: NextRequest) {
   const parsed = CreateReportSchema.safeParse(rawBody);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Please enter a valid email and at least one workload line." },
+      { error: "Please enter a valid email and valid workload lines." },
       { status: 400 }
     );
   }
 
-  const { record, storage } = await createAndSaveReport(parsed.data);
+  let saved: Awaited<ReturnType<typeof createAndSaveReport>>;
+  try {
+    saved = await createAndSaveReport(parsed.data);
+  } catch {
+    return NextResponse.json(
+      { error: "Report storage is temporarily unavailable. Please try again." },
+      { status: 503 }
+    );
+  }
 
-  const origin =
-    req.headers.get("origin") ||
-    `${req.nextUrl.protocol}//${req.nextUrl.host}`;
+  const { record, storage } = saved;
+  const origin = getTrustedAppOrigin();
   const publicPath = `/report/${record.id}`;
   const publicUrl = `${origin}${publicPath}`;
 

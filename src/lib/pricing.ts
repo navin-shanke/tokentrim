@@ -17,6 +17,18 @@ export type TaskType =
 export type QualityTier = "frontier" | "good_enough" | "cheapest";
 export type ModelTier = "flagship" | "mid" | "smallest";
 
+/** Shared validation & workload limits across frontend, intake, and reports */
+export const WORKLOAD_LIMITS = {
+  MAX_LINES: 6,
+  MIN_REQUESTS: 1,
+  MAX_REQUESTS: 100_000_000,
+  MIN_TOKENS: 1,
+  MAX_INPUT_TOKENS: 2_000_000,
+  MAX_OUTPUT_TOKENS: 200_000,
+  MAX_PREFIX_PCT: 95,
+  MAX_BATCH_PCT: 100,
+} as const;
+
 export interface ModelSpec {
   id: string;
   provider: ProviderId;

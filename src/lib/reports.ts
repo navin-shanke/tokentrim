@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { CostReport, calculateCostReport } from "./cost-engine";
-import { MODELS } from "./pricing";
+import { MODELS, WORKLOAD_LIMITS } from "./pricing";
 
 const MODEL_IDS = MODELS.map((m) => m.id) as [string, ...string[]];
 
@@ -12,9 +12,9 @@ export const ReportLineSchema = z.object({
   id: z.string().min(1).max(80),
   label: z.string().trim().min(1).max(80),
   modelId: z.enum(MODEL_IDS),
-  monthlyRequests: z.number().finite().min(0).max(100_000_000),
-  avgInputTokens: z.number().finite().min(0).max(2_000_000),
-  avgOutputTokens: z.number().finite().min(0).max(200_000),
+  monthlyRequests: z.number().finite().min(WORKLOAD_LIMITS.MIN_REQUESTS).max(WORKLOAD_LIMITS.MAX_REQUESTS),
+  avgInputTokens: z.number().finite().min(WORKLOAD_LIMITS.MIN_TOKENS).max(WORKLOAD_LIMITS.MAX_INPUT_TOKENS),
+  avgOutputTokens: z.number().finite().min(WORKLOAD_LIMITS.MIN_TOKENS).max(WORKLOAD_LIMITS.MAX_OUTPUT_TOKENS),
   taskType: z.enum([
     "chat",
     "classification",
@@ -24,9 +24,9 @@ export const ReportLineSchema = z.object({
     "agentic",
   ]),
   quality: z.enum(["frontier", "good_enough", "cheapest"]),
-  repeatedPrefixPct: z.number().finite().min(0).max(95),
-  alreadyCachedPct: z.number().finite().min(0).max(95).optional().default(0),
-  batchEligiblePct: z.number().finite().min(0).max(100),
+  repeatedPrefixPct: z.number().finite().min(0).max(WORKLOAD_LIMITS.MAX_PREFIX_PCT),
+  alreadyCachedPct: z.number().finite().min(0).max(WORKLOAD_LIMITS.MAX_PREFIX_PCT).optional().default(0),
+  batchEligiblePct: z.number().finite().min(0).max(WORKLOAD_LIMITS.MAX_BATCH_PCT),
 });
 
 export const CreateReportSchema = z.object({
@@ -38,7 +38,7 @@ export const CreateReportSchema = z.object({
     .optional()
     .default(""),
   alertOnly: z.boolean().optional().default(false),
-  lines: z.array(ReportLineSchema).min(1).max(10),
+  lines: z.array(ReportLineSchema).min(1).max(WORKLOAD_LIMITS.MAX_LINES),
 });
 
 export type CreateReportInput = z.infer<typeof CreateReportSchema>;
@@ -64,6 +64,17 @@ export interface PublicReportView {
   report: CostReport;
 }
 
+/** Strip user-entered workload labels so internal project/client names never leak publicly */
+export function anonymizeReportForPublic(report: CostReport): CostReport {
+  return {
+    ...report,
+    lines: report.lines.map((line, idx) => ({
+      ...line,
+      label: `Workload #${idx + 1} (${line.currentModel.name})`,
+    })),
+  };
+}
+
 export function toPublicReportView(
   record: StoredReportRecord
 ): PublicReportView {
@@ -72,7 +83,7 @@ export function toPublicReportView(
     createdAt: record.createdAt,
     alertOnly: record.alertOnly,
     linesCount: record.lines.length,
-    report: record.report,
+    report: anonymizeReportForPublic(record.report),
   };
 }
 
@@ -104,6 +115,37 @@ export function checkReportRateLimit(ip: string, nowMs = Date.now()): boolean {
   return true;
 }
 
+export async function checkPersistentReportRateLimit(
+  ip: string,
+  nowMs = Date.now()
+): Promise<boolean> {
+  const supa = getSupabaseConfig();
+  if (supa && process.env.NODE_ENV !== "test") {
+    try {
+      const res = await fetch(`${supa.url}/rest/v1/rpc/check_and_increment_quota`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: supa.key,
+          Authorization: `Bearer ${supa.key}`,
+        },
+        body: JSON.stringify({
+          p_bucket_key: `reports:ip:${ip}`,
+          p_window_seconds: Math.round(REPORT_RATE_LIMIT_WINDOW_MS / 1000),
+          p_max_hits: REPORT_RATE_LIMIT_MAX,
+        }),
+      });
+      if (res.ok) {
+        const rows = (await res.json()) as Array<{ allowed?: boolean }>;
+        return rows[0]?.allowed !== false;
+      }
+    } catch {
+      // Fall back to process-local check if RPC is unreachable
+    }
+  }
+  return checkReportRateLimit(ip, nowMs);
+}
+
 function getSupabaseConfig() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
@@ -129,10 +171,13 @@ export async function createAndSaveReport(
     report,
   };
 
-  memoryReports.set(id, record);
-
+  const isProd = process.env.NODE_ENV === "production";
   const supa = getSupabaseConfig();
   if (!supa) {
+    if (isProd) {
+      throw new Error("Report database is not configured in production.");
+    }
+    memoryReports.set(id, record);
     return { record, storage: "memory" };
   }
 
@@ -159,12 +204,19 @@ export async function createAndSaveReport(
     });
 
     if (res.ok) {
+      if (!isProd) memoryReports.set(id, record);
       return { record, storage: "supabase" };
     }
-  } catch {
-    // Fall back to in-memory store if Supabase is unreachable
+    if (isProd) {
+      throw new Error(`Supabase report insert failed (${res.status}).`);
+    }
+  } catch (err) {
+    if (isProd) {
+      throw err instanceof Error ? err : new Error("Supabase report insert failed.");
+    }
   }
 
+  memoryReports.set(id, record);
   return { record, storage: "memory" };
 }
 
@@ -207,11 +259,21 @@ export async function getPublicReportById(
       createdAt: row.created_at,
       alertOnly: Boolean(row.alert_only),
       linesCount: Array.isArray(row.lines_json) ? row.lines_json.length : 1,
-      report: row.report_json,
+      report: anonymizeReportForPublic(row.report_json),
     };
   } catch {
     return null;
   }
+}
+
+export function getTrustedAppOrigin(): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (configured) return configured.replace(/\/$/, "");
+  const prodHost = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (prodHost) return `https://${prodHost.replace(/^https?:\/\//, "")}`;
+  const vercelHost = process.env.VERCEL_URL?.trim();
+  if (vercelHost) return `https://${vercelHost.replace(/^https?:\/\//, "")}`;
+  return "http://localhost:3000";
 }
 
 export async function sendReportEmail(params: {

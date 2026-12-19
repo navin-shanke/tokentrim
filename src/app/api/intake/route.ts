@@ -3,7 +3,7 @@ import {
   INTAKE_SYSTEM_PROMPT,
   MAX_INTAKE_CHARS,
   buildIntakeUserPrompt,
-  checkIntakeQuota,
+  checkPersistentIntakeQuota,
   parseAndValidateIntakeJson,
 } from "@/lib/intake";
 
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
     req.headers.get("x-real-ip") ||
     "unknown";
 
-  const quota = checkIntakeQuota(ip);
+  const quota = await checkPersistentIntakeQuota(ip);
   if (!quota.allowed) {
     const message =
       quota.reason === "daily_cap"

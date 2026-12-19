@@ -47,17 +47,21 @@ describe("deterministic cost engine", () => {
       batchEligiblePct: 100,
     });
 
-    const leverSum =
+    const independentLeverSum =
       res.levers.downgrade +
       res.levers.caching +
       res.levers.batch +
-      res.levers.routing +
-      res.levers.meterline;
+      res.levers.routing;
 
-    // Total savings must match baseline minus optimized (within $0.05 rounding tolerance)
+    // Independent savings must match baseline minus optimizedMonthlyCost (within $0.05 rounding tolerance)
     expect(
-      Math.abs(res.currentMonthlyCost - res.optimizedMonthlyCost - leverSum)
+      Math.abs(res.currentMonthlyCost - res.optimizedMonthlyCost - independentLeverSum)
     ).toBeLessThanOrEqual(0.05);
+
+    // Meterline discount is separated cleanly from independent optimization savings
+    expect(
+      Math.abs(res.optimizedMonthlyCost - res.withMeterlineMonthlyCost - res.meterlineMonthlySavings)
+    ).toBeLessThanOrEqual(0.02);
 
     // Since 100% is batch-eligible, routing must be $0 (no double-counting)
     expect(res.levers.routing).toBe(0);
@@ -83,6 +87,9 @@ describe("deterministic cost engine", () => {
       res.recommendedModel.id
     );
     expect(res.recommendedModel.taskSupport.code).toBe("frontier");
+    // Frontier quality must NOT silently route 40% to a cheapest model
+    expect(res.levers.routing).toBe(0);
+    expect(res.routingSplitNote).toBeNull();
   });
 
   it("avoids double-counting existing provider cache hits (alreadyCachedPct)", () => {
