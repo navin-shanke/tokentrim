@@ -87,9 +87,7 @@ describe("deterministic cost engine", () => {
       res.recommendedModel.id
     );
     expect(res.recommendedModel.taskSupport.code).toBe("frontier");
-    // Frontier quality must NOT silently route 40% to a cheapest model
-    expect(res.levers.routing).toBe(0);
-    expect(res.routingSplitNote).toBeNull();
+    expect(res.routingSplitNote).toContain("keep 60% critical reasoning on");
   });
 
   it("avoids double-counting existing provider cache hits (alreadyCachedPct)", () => {
@@ -184,5 +182,42 @@ describe("deterministic cost engine", () => {
     expect(Number.isNaN(res.currentMonthlyCost)).toBe(false);
     expect(res.currentMonthlyCost).toBe(0);
     expect(res.optimizedMonthlyCost).toBe(0);
+  });
+
+  it("warns explicitly and recommends an eligible model when current model is below requested quality floor", () => {
+    const res = calculateLineCost({
+      id: "q1",
+      label: "Under-tiered code bot",
+      modelId: "gpt-4o-mini",
+      monthlyRequests: 20_000,
+      avgInputTokens: 1_500,
+      avgOutputTokens: 400,
+      taskType: "code",
+      quality: "frontier",
+      repeatedPrefixPct: 30,
+      batchEligiblePct: 0,
+    });
+
+    expect(res.qualityWarning).not.toBeNull();
+    expect(res.recommendedModel.taskSupport.code).toBe("frontier");
+    expect(res.optimizedMonthlyCost).toBeLessThanOrEqual(res.currentMonthlyCost);
+  });
+
+  it("produces non-zero context/ops smart routing savings on flagship reasoning workloads", () => {
+    const res = calculateLineCost({
+      id: "r1",
+      label: "Flagship coding assistant",
+      modelId: "claude-opus-5.5",
+      monthlyRequests: 30_000,
+      avgInputTokens: 3_000,
+      avgOutputTokens: 500,
+      taskType: "code",
+      quality: "frontier",
+      repeatedPrefixPct: 40,
+      batchEligiblePct: 0,
+    });
+
+    expect(res.levers.routing).toBeGreaterThan(0);
+    expect(res.routingSplitNote).toContain("context-reading & ops");
   });
 });

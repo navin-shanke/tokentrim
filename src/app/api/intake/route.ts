@@ -50,10 +50,20 @@ export async function POST(req: NextRequest) {
 
   const quota = await checkPersistentIntakeQuota(ip);
   if (!quota.allowed) {
+    if (quota.reason === "quota_unavailable") {
+      return NextResponse.json(
+        {
+          fallback: true,
+          error:
+            "AI intake quota service is temporarily unavailable. Use Manual Review below.",
+        },
+        { status: 503 }
+      );
+    }
     const message =
       quota.reason === "daily_cap"
-        ? "Daily AI intake cap reached for today. Manual Ledger is ready to use."
-        : "Rate limit reached (10 parses/hour per IP). Use the Manual Ledger below.";
+        ? "Daily AI intake cap reached for today. Manual Review is ready to use."
+        : "Rate limit reached (10 parses/hour per IP). Use Manual Review below.";
     return NextResponse.json(
       { fallback: true, error: message },
       { status: 429 }

@@ -46,6 +46,7 @@ export interface LineCostResult {
   meterlineMonthlySavings: number;
   /** Final monthly cost if Meterline -20% committed capacity is also applied */
   withMeterlineMonthlyCost: number;
+  qualityWarning: string | null;
   reason: string;
   routingSplitNote: string | null;
   levers: {
@@ -98,6 +99,10 @@ function clamp(value: number, min: number, max: number): number {
 
 function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+function formatShortUsd(value: number): string {
+  return `$${roundMoney(value).toFixed(2)}`;
 }
 
 function meetsQuality(
@@ -166,12 +171,18 @@ export function calculateLineCost(line: WorkloadLineInput): LineCostResult {
   const cheapestEligibleCost = eligible[0]?.cost ?? currentMonthlyCost;
 
   // Lever 1: Model downgrade (only switch if strictly cheaper AND meets required quality)
+  const currentMeetsQuality = meetsQuality(currentModel, line.taskType, line.quality);
   const shouldDowngrade = cheapestEligibleCost < currentMonthlyCost;
   const activeModel = shouldDowngrade ? cheapestEligible : currentModel;
   const postDowngradeCost = shouldDowngrade
     ? cheapestEligibleCost
     : currentMonthlyCost;
   const downgradeSavings = Math.max(0, currentMonthlyCost - postDowngradeCost);
+
+  const qualityWarning =
+    !currentMeetsQuality && eligible[0]
+      ? `${currentModel.name} is below your ${line.quality.replace("_", " ")} quality floor for ${line.taskType}; ${eligible[0].model.name} meets it (+${formatShortUsd(Math.max(0, eligible[0].cost - currentMonthlyCost))}/mo).`
+      : null;
 
   // Lever 2: Prompt caching (ONLY on activeModel & ONLY on net-new uncached prefix)
   const netNewCacheShare = Math.max(0, prefixPct - alreadyCachedPct) / 100;
@@ -187,27 +198,41 @@ export function calculateLineCost(line: WorkloadLineInput): LineCostResult {
   const batchSavings = postCacheCost * batchShare * activeModel.batchDiscount;
   const postBatchCost = Math.max(0, postCacheCost - batchSavings);
 
-  // Lever 4: Smart routing (ONLY to models meeting line.quality on the non-batch share, using exact post-cache cost)
-  const routedCandidate = eligible.find((c) => c.model.id !== activeModel.id && c.cost < postDowngradeCost);
+  // Lever 4: Explicit Context/Ops Smart Routing (Interview #2 pattern: 40% context-reading/ops on a smaller ops-capable model, 60% critical reasoning on activeModel)
+  const isContextHeavyTask =
+    line.taskType === "chat" ||
+    line.taskType === "code" ||
+    line.taskType === "rag" ||
+    line.taskType === "agentic";
+  const opsCandidate =
+    isContextHeavyTask && activeModel.tier !== "smallest" && batchShare < 1
+      ? findEligibleModels("classification", "good_enough")
+          .filter((m) => m.id !== activeModel.id)
+          .map((model) => ({
+            model,
+            postCacheCost: computeBaseSpend(
+              model,
+              reqs,
+              inTok,
+              outTok,
+              Math.max(alreadyCachedPct, prefixPct)
+            ),
+          }))
+          .sort((a, b) => a.postCacheCost - b.postCacheCost)[0]
+      : undefined;
+
   let routingSavings = 0;
   let routingSplitNote: string | null = null;
-  if (routedCandidate && batchShare < 1 && postBatchCost > 0) {
+  if (opsCandidate && postBatchCost > 0) {
     const nonBatchFraction = 1 - batchShare;
     const activeNonBatchPostCache = postCacheCost * nonBatchFraction;
-    const routedPostCache = computeBaseSpend(
-      routedCandidate.model,
-      reqs,
-      inTok,
-      outTok,
-      Math.max(alreadyCachedPct, prefixPct)
-    );
-    const routedNonBatchPostCache = routedPostCache * nonBatchFraction;
+    const opsNonBatchPostCache = opsCandidate.postCacheCost * nonBatchFraction;
     routingSavings = Math.max(
       0,
-      (activeNonBatchPostCache - routedNonBatchPostCache) * ROUTING_SMALL_SHARE
+      (activeNonBatchPostCache - opsNonBatchPostCache) * ROUTING_SMALL_SHARE
     );
     if (routingSavings > 0.01) {
-      routingSplitNote = `Route 40% of real-time context/ops traffic to ${routedCandidate.model.name}; keep 60% on ${activeModel.name}.`;
+      routingSplitNote = `Route 40% of context-reading & ops steps to ${opsCandidate.model.name}; keep 60% critical reasoning on ${activeModel.name}.`;
     }
   }
   const independentOptimizedCost = Math.max(0, postBatchCost - routingSavings);
@@ -220,9 +245,13 @@ export function calculateLineCost(line: WorkloadLineInput): LineCostResult {
   const meterlineSavings = independentOptimizedCost * METERLINE_DISCOUNT;
   const withMeterlineCost = Math.max(0, independentOptimizedCost - meterlineSavings);
 
-  const reason = shouldDowngrade
-    ? `Switch from ${currentModel.name} to ${activeModel.name} for ${line.taskType} (${line.quality.replace("_", " ")}), then stack caching and batching.`
-    : `${currentModel.name} already fits your ${line.quality.replace("_", " ")} floor; independent savings come from caching and batching.`;
+  const recommendedModel = !currentMeetsQuality && eligible[0] ? eligible[0].model : activeModel;
+
+  const reason = qualityWarning
+    ? qualityWarning
+    : shouldDowngrade
+      ? `Switch from ${currentModel.name} to ${activeModel.name} for ${line.taskType} (${line.quality.replace("_", " ")}), then stack caching and batching.`
+      : `${currentModel.name} already fits your ${line.quality.replace("_", " ")} floor; independent savings come from caching, batching, and routing.`;
 
   const topThreeOptions: ModelOptionSummary[] = eligible
     .slice(0, 3)
@@ -239,12 +268,13 @@ export function calculateLineCost(line: WorkloadLineInput): LineCostResult {
     id: line.id,
     label: line.label,
     currentModel,
-    recommendedModel: activeModel,
+    recommendedModel,
     currentMonthlyCost: roundMoney(currentMonthlyCost),
     optimizedMonthlyCost: roundMoney(independentOptimizedCost),
     monthlySavings: roundMoney(independentMonthlySavings),
     meterlineMonthlySavings: roundMoney(meterlineSavings),
     withMeterlineMonthlyCost: roundMoney(withMeterlineCost),
+    qualityWarning,
     reason,
     routingSplitNote,
     levers: {

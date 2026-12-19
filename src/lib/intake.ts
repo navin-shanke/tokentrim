@@ -191,16 +191,28 @@ export function checkIntakeQuota(
 
 /**
  * Atomic cross-instance quota check via Supabase RPC `check_and_increment_quota`.
- * Falls back to in-memory sliding window only if RPC is not deployed or in local/test mode.
+ * Fails CLOSED in production when Supabase is unconfigured or unreachable so
+ * the $5/day AI spending cap cannot be bypassed across serverless instances.
  */
 export async function checkPersistentIntakeQuota(
   ip: string,
   nowMs = Date.now()
-): Promise<{ allowed: true } | { allowed: false; reason: "daily_cap" | "rate_limit" }> {
+): Promise<
+  | { allowed: true }
+  | { allowed: false; reason: "daily_cap" | "rate_limit" | "quota_unavailable" }
+> {
+  const isProd = process.env.NODE_ENV === "production";
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, "");
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
-  if (url && key && process.env.NODE_ENV !== "test") {
+  if (!url || !key) {
+    if (isProd) {
+      return { allowed: false, reason: "quota_unavailable" };
+    }
+    return checkIntakeQuota(ip, nowMs);
+  }
+
+  if (process.env.NODE_ENV !== "test") {
     const utcDate = new Date(nowMs).toISOString().slice(0, 10);
     try {
       const dailyRes = await fetch(`${url}/rest/v1/rpc/check_and_increment_quota`, {
@@ -216,34 +228,42 @@ export async function checkPersistentIntakeQuota(
           p_max_hits: DAILY_REQUEST_CAP,
         }),
       });
-      if (dailyRes.ok) {
-        const rows = (await dailyRes.json()) as Array<{ allowed?: boolean }>;
-        if (rows[0]?.allowed === false) {
-          return { allowed: false, reason: "daily_cap" };
-        }
-        const ipRes = await fetch(`${url}/rest/v1/rpc/check_and_increment_quota`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            apikey: key,
-            Authorization: `Bearer ${key}`,
-          },
-          body: JSON.stringify({
-            p_bucket_key: `intake:ip:${ip}`,
-            p_window_seconds: Math.round(IP_RATE_LIMIT_WINDOW_MS / 1000),
-            p_max_hits: IP_RATE_LIMIT_MAX,
-          }),
-        });
-        if (ipRes.ok) {
-          const ipRows = (await ipRes.json()) as Array<{ allowed?: boolean }>;
-          if (ipRows[0]?.allowed === false) {
-            return { allowed: false, reason: "rate_limit" };
-          }
-          return { allowed: true };
-        }
+      if (!dailyRes.ok) {
+        return isProd
+          ? { allowed: false, reason: "quota_unavailable" }
+          : checkIntakeQuota(ip, nowMs);
       }
+      const rows = (await dailyRes.json()) as Array<{ allowed?: boolean }>;
+      if (rows[0]?.allowed === false) {
+        return { allowed: false, reason: "daily_cap" };
+      }
+      const ipRes = await fetch(`${url}/rest/v1/rpc/check_and_increment_quota`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          p_bucket_key: `intake:ip:${ip}`,
+          p_window_seconds: Math.round(IP_RATE_LIMIT_WINDOW_MS / 1000),
+          p_max_hits: IP_RATE_LIMIT_MAX,
+        }),
+      });
+      if (!ipRes.ok) {
+        return isProd
+          ? { allowed: false, reason: "quota_unavailable" }
+          : checkIntakeQuota(ip, nowMs);
+      }
+      const ipRows = (await ipRes.json()) as Array<{ allowed?: boolean }>;
+      if (ipRows[0]?.allowed === false) {
+        return { allowed: false, reason: "rate_limit" };
+      }
+      return { allowed: true };
     } catch {
-      // Fall back to process-local check if RPC is unreachable
+      return isProd
+        ? { allowed: false, reason: "quota_unavailable" }
+        : checkIntakeQuota(ip, nowMs);
     }
   }
 

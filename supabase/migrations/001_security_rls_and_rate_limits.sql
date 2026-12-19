@@ -5,7 +5,7 @@
 --    (Only service_role backend API routes can read/write private lead columns: email, company_name, role, spend_band)
 ALTER TABLE IF EXISTS public.tokentrim_reports ENABLE ROW LEVEL SECURITY;
 
-REVOKE ALL ON TABLE public.tokentrim_reports FROM anon, authenticated;
+REVOKE ALL ON TABLE public.tokentrim_reports FROM PUBLIC, anon, authenticated;
 
 -- 2. Atomic rate-limit & daily AI spend-cap counter table
 CREATE TABLE IF NOT EXISTS public.tokentrim_rate_limits (
@@ -16,9 +16,9 @@ CREATE TABLE IF NOT EXISTS public.tokentrim_rate_limits (
 );
 
 ALTER TABLE public.tokentrim_rate_limits ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON TABLE public.tokentrim_rate_limits FROM anon, authenticated;
+REVOKE ALL ON TABLE public.tokentrim_rate_limits FROM PUBLIC, anon, authenticated;
 
--- 3. Atomic check-and-increment RPC (executes in a single Postgres transaction)
+-- 3. Atomic check-and-increment RPC (executes in a single Postgres transaction with safe search_path)
 CREATE OR REPLACE FUNCTION public.check_and_increment_quota(
   p_bucket_key TEXT,
   p_window_seconds INTEGER,
@@ -27,11 +27,22 @@ CREATE OR REPLACE FUNCTION public.check_and_increment_quota(
 RETURNS TABLE(allowed BOOLEAN, current_count INTEGER)
 LANGUAGE plpgsql
 SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_now TIMESTAMPTZ := NOW();
   v_count INTEGER;
 BEGIN
+  IF p_bucket_key IS NULL OR length(trim(p_bucket_key)) = 0 OR length(p_bucket_key) > 160 THEN
+    RAISE EXCEPTION 'Invalid p_bucket_key';
+  END IF;
+  IF p_window_seconds IS NULL OR p_window_seconds <= 0 OR p_window_seconds > 604800 THEN
+    RAISE EXCEPTION 'Invalid p_window_seconds';
+  END IF;
+  IF p_max_hits IS NULL OR p_max_hits <= 0 OR p_max_hits > 100000 THEN
+    RAISE EXCEPTION 'Invalid p_max_hits';
+  END IF;
+
   INSERT INTO public.tokentrim_rate_limits (bucket_key, window_start, hit_count, updated_at)
   VALUES (p_bucket_key, v_now, 1, v_now)
   ON CONFLICT (bucket_key) DO UPDATE
@@ -52,3 +63,6 @@ BEGIN
   RETURN QUERY SELECT (v_count <= p_max_hits) AS allowed, v_count AS current_count;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION public.check_and_increment_quota(TEXT, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.check_and_increment_quota(TEXT, INTEGER, INTEGER) TO service_role;

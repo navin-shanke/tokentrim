@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DAILY_REQUEST_CAP,
   IP_RATE_LIMIT_MAX,
   checkIntakeQuota,
+  checkPersistentIntakeQuota,
   parseAndValidateIntakeJson,
   resetIntakeQuotaForTest,
 } from "./intake";
@@ -10,6 +11,10 @@ import {
 describe("LLM intake schema validation", () => {
   beforeEach(() => {
     resetIntakeQuotaForTest();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("parses valid structured JSON (including markdown fences) and clamps alreadyCachedPct", () => {
@@ -110,6 +115,18 @@ describe("LLM intake schema validation", () => {
     expect(blockedDaily.allowed).toBe(false);
     if (!blockedDaily.allowed) {
       expect(blockedDaily.reason).toBe("daily_cap");
+    }
+  });
+
+  it("fails closed in production when Supabase quota tracking is unavailable", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+
+    const res = await checkPersistentIntakeQuota("1.2.3.4");
+    expect(res.allowed).toBe(false);
+    if (!res.allowed) {
+      expect(res.reason).toBe("quota_unavailable");
     }
   });
 });
