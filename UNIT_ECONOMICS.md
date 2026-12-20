@@ -1,40 +1,32 @@
-# Unit Economics — TokenTrim by Meterline
+# What would make TokenTrim profitable?
 
-TokenTrim is designed as a high-leverage acquisition tool for Meterline with near-zero marginal serving cost and strict hard-coded spend caps.
+All amounts below are planning assumptions in US dollars. Meterline is fictional. The estimates need validation against actual invoices, pipeline conversion and support costs.
 
----
+## Value per paying team
 
-## 1. Cost Per Audit (COGS)
-Each end-to-end user session consists of:
-1. **AI Workload Parse (`POST /api/intake` using `gemini-3.5-flash-lite`):**
-   - System + user prompt: ~650 input tokens (`<= 1,500` char user input cap)
-   - Structured JSON response: ~250–450 output tokens (`maxOutputTokens: 1024`)
-   - Estimated API cost per parse: **~$0.0003–$0.0010** (worst-case ceiling conservatively modeled at **$0.002/parse**).
-   - **Hard Abuse Guardrails:** `10` parses/hour per IP and `DAILY_REQUEST_CAP = 500` (`<= $1.00/day` worst-case, strictly below the **$5.00/day** hard cap).
-2. **Deterministic Cost Engine (`calculateCostReport`):**
-   - Pure TypeScript math executed in `< 1 ms` with **$0.00** LLM cost.
-3. **Persistence & Email (`POST /api/reports`):**
-   - **Supabase Postgres (`tokentrim_reports`):** ~2 KB JSON row per saved report; fits inside Supabase Free Tier (500 MB database = ~250,000 reports) at **$0.00** marginal cost.
-   - **Resend Email:** Free tier covers 3,000 emails/month (`$0.00`); Pro tier is `$20/month` for 50,000 emails (`$0.0004/email`).
-   - **Vercel Hosting & Dynamic OG (`1200×630` PNG):** Serverless edge/function execution ~$0.0001 per audit at scale.
+Assume Meterline sells a 12-month capacity commitment at $1,000 per month after discounts and spends $850 per month on capacity and delivery. That gives $12,000 in annual billings and $1,800 in first-year gross profit per customer, a 15% gross margin. At $150 acquisition cost, one month of gross profit covers acquisition. If the margin falls to 5%, the same payback takes three months. Fixed salaries, churn and unused capacity could extend it.
 
-**Total Blended Cost per Saved Lead:** **~$0.002–$0.003** (less than one-third of a cent).
+## Cost per audit and lead
 
----
+Assume 10,000 audits per month with one parse each, distributed across days. Model an average provider cost of $0.002 per parse as a planning input. That is $20 per month. Reserve another $40 for hosting, database and email, for $60 total or $0.006 per completed audit. With 15% saving a report, 1,500 leads cost $0.04 each in infrastructure. Manual entry incurs no model charge. The daily guard separately reserves $0.01 per attempted parse and stops at 500. Bursty traffic may hit the daily limit.
 
-## 2. Scale Economics (At 10,000 Audits / Month)
-- **AI Intake (`10,000` parses):** ~$5–$20/month
-- **Hosting + DB + Email:** ~$20–$40/month (Vercel Pro + Resend Pro)
-- **Total Monthly Infra Cost:** **~$25–$60/month** for 10,000 audits.
+## Acquisition cost by channel
 
----
+Value founder time at $30 per hour. Compare separate trial cohorts with no paid advertising. These are example budgets per acquired paying team, excluding the shared serving cost above.
 
-## 3. Revenue & Payback (Meterline Conversion Math)
-Assume a conservative B2B funnel on qualified audits (`$500+/mo` current LLM spend):
-- **Audit-to-Email/Share Conversion:** 15% (1,500 leads per 10,000 audits)
-- **Qualified (`$500+/mo` spend) Share:** 30% (450 qualified teams)
-- **Lead-to-Meterline Paid Conversion:** 5% (~22 paying teams/month)
-- **Average Monthly Spend Under Meterline:** $1,000/month post-optimization
-- **Meterline Net Margin / Take Rate (e.g., 10–15% on committed capacity):** **$100–$150/month** per customer (**$1,200–$1,800/year** gross profit at 12-month retention).
+| Channel | Hours | New paying teams | Cost per team |
+|---|---:|---:|---:|
+| Developer communities and direct replies | 10 | 2 | $150 |
+| Shared reports and team referrals | 4 | 2 | $60 |
+| Partner workshops and newsletters | 12 | 2 | $180 |
+| Meterline renewal invitations | 3 | 1 | $90 |
 
-Even with **1** paying Meterline customer (`$100/mo` margin), TokenTrim covers the entire month's infrastructure and Gemini API bill (~$25–$60/mo) with **> 1.6×–4× immediate monthly payback** and negligible CAC.
+Those seven customers would cost $870 in time, about $124 each. Measure actual hours and first-touch attribution to avoid claiming two channels acquired the same team.
+
+## Conversion needed
+
+For 10,000 audits assume 1,500 saves, 30% qualified, 20% of those booking a call, then 25% closing. That produces 90 calls and 22.5 expected paying teams. At $30 per call and $60 infrastructure, the first month costs $2,760 before outreach. At $150 gross profit per team, 19 wins cover that cost. Add $870 of outreach and the threshold rises to 25 wins from 90 calls, or 27.8%. The base case therefore needs retention beyond month one to repay the full cohort cost.
+
+## Reaching $1 million ARR in 18 months
+
+If Meterline recognizes the full contract as recurring revenue, 84 active teams generate $1,008,000 ARR. If it can recognize only a $150 monthly fee, it needs 556 active teams. Gross profit alone is not revenue. Under the fee scenario, target 60 active teams at month six, 220 at month twelve and 560 at month eighteen. The last six months require about 57 net additions per month. At the modeled conversion rate that takes about 25,334 audits a month before churn. Manual intake or additional provider capacity would be essential.

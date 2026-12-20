@@ -2,37 +2,38 @@
 
 ## Hero Section
 - **Eyebrow Badge:** `LLM COST OPTIMIZER`
-- **Headline (7 words):** `Cut your LLM API bill by 70–95%.`
+- **Headline (9 words):** `Find out how much your LLM costs could drop.`
 - **Subheadline (19 words):** `Paste your workload in plain English. Get a data-backed optimization plan with model recommendations, cost breakdown and actionable savings.`
 - **Primary CTA:** `✦ Parse My Workload →`
 - **Secondary CTA:** `✎ Enter Manually`
 - **Header Demo CTA:** `▶ See Demo`
 
 ## Value Props (3-Column Strip)
-1. **Optimize costs** — without quality loss
+1. **Optimize costs** — with estimated quality tiers *(requires workload-specific quality testing)*
 2. **Data-driven** — recommendations
 3. **Actionable savings** — for your team
 
-## Hero Preview Card (Clearly Labeled Illustrative Sample)
-- **Badge:** `SAMPLE`
-- **Caption:** `ILLUSTRATIVE SAVINGS PREVIEW`
-- **Sample Output:** `$8,232 / year` (`↓ 98%`) across `Model switch (78%)`, `Prompt caching (12%)`, `Batch processing (7%)`, `Smart routing (3%)` *(labeled clearly as a sample illustration prior to user workload confirmation)*.
+## Illustrative Preview & Mocked Social Proof (Clearly Labeled)
+- **Preview card** — A labeled support and tagging example uses the same calculator as the results. Update the catalog once to keep both prices aligned.
+- **Mocked Social Proof (Placeholder — Not Real Customer Claims):**
+  - *"We switched our 200k-item nightly tagger off GPT-4o in 10 minutes after seeing the waterfall breakdown."* — **Mocked Eng Lead Quote (Placeholder)**
+  - *"Audit #8f3d2e7c: $700/mo → $14/mo."* — **Mocked Sample Ledger (Placeholder)**
 
 ---
 
 ## Frequently Asked Questions (5 FAQs)
 
-### 1. How do you avoid double-counting caching, batching, and routing savings?
-TokenTrim applies optimizations sequentially in a waterfall (`Model Switch → Prompt Caching → 24h Batching → Quality-Safe Routing`), and never applies caching to tokens you marked as already cached (`alreadyCachedPct`). Each lever only discounts the remaining eligible spend.
+### 1. How accurate is this?
+All math is 100% deterministic based on published provider token pricing (`PRICING_SOURCES.md`) and your workload inputs. Savings are estimates — actual production savings depend on your real cache hit rates, cache-write fees, context lengths, and workload-specific quality testing.
 
-### 2. Will switching models degrade my output quality?
-No. Every workload line lets you set a quality floor (**Frontier**, **Balanced / Good enough**, or **Cheapest**). Both model switching and smart routing strictly filter to models rated at or above your selected quality tier for that task type.
+### 2. Is my data stored?
+Your browser stores the draft locally. AI intake sends the description to Gemini, so leave out customer data and secrets. Saving writes workload parameters and contact details to Supabase. Anyone with the public link can see usage volumes and costs. The public view hides your email, company and custom workload labels.
 
-### 3. Are the savings tied to using Meterline?
-No. Your headline **Independent Savings** come strictly from public provider pricing (model switch, prompt caching, 24h batching, and routing). The optional **Meterline Gateway (-20%)** discount is displayed separately so you can compare both numbers honestly.
+### 3. How do you avoid double-counting caching, batching, and routing savings?
+TokenTrim applies levers sequentially (`Model Switch → Prompt Caching → 24h Batching → Context/Ops Routing`), and credits only incremental cache hits and newly batched requests. You control how much of the remaining work can run on a helper.
 
-### 4. What happens if I don't know my exact token counts or AI parsing fails?
-If you write in plain English without exact token numbers, our parser estimates realistic defaults and tags them with `INFERRED` badges on the Review screen so you can edit every field before calculating. If AI parsing is unavailable or cancelled, you can enter or adjust numbers manually at any time.
+### 4. Will switching models degrade my output quality?
+Every workload line enforces a quality floor (**Frontier**, **Balanced**, or **Cheapest**). Model switching only recommends models at or above your chosen tier, warns you if your current model is below that floor, and recommends testing on your own eval set before cutover.
 
-### 5. Is my workload description or email shared publicly when I share a report?
-No. Public `/report/[id]` links strip your email address, company name, role, spend band, and custom workload labels (replacing labels with generic `Workload #N (Model)` tags) before rendering or generating the OpenGraph preview card.
+### 5. Are the savings tied to using Meterline?
+No. Headline **Independent Savings** come strictly from public provider pricing. The optional **Meterline Gateway (-20%)** discount is displayed separately.

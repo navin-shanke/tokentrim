@@ -1,28 +1,44 @@
-# Model Quality Tiers by Task Type
+# Quality assumptions by task
 
-Every model in TokenTrim is assigned a capability tier (`frontier`, `good_enough`, `cheapest`) per task type. A downgrade recommendation is only valid if the candidate model's tier meets or exceeds the user's `quality` requirement for that task.
+These are engineering judgments for screening, not measured accuracy scores. Follow the model card in the first column for its description. The [OpenRouter catalog](https://openrouter.ai/api/v1/models) supplies text capability and host metadata. Other starting points are [Claude profiles](https://platform.claude.com/docs/en/models/overview), [Google models](https://ai.google.dev/gemini-api/docs/models), [Mistral profiles](https://docs.mistral.ai/models), [Groq models](https://console.groq.com/docs/models) and [NVIDIA models](https://build.nvidia.com/models).
 
-## Quality Tier Definitions
-- **Frontier (`frontier`):** Best-in-class multi-step reasoning, complex code synthesis, subtle instruction following.
-- **Balanced (`good_enough`):** Production-ready for customer chat, RAG synthesis, and standard summarisation with minimal quality drop.
-- **Economy (`cheapest`):** Fast, low-cost models ideal for classification, JSON extraction, routing, and simple context-reading/ops.
+F means frontier. B means good enough for a balanced workload. E means economy for simpler tasks. A dash excludes the pairing. Frontier status is reserved for models described for demanding reasoning, coding or long-context synthesis. Compact or latency-focused models receive more conservative grades. Classification is less demanding than multi-step agent work. A task-specific test can overturn any grade. Hardware speed and price do not establish quality.
 
----
+| Model | Chat | Classify | Summary | Code | RAG | Agent | Reason or limitation |
+|---|---|---|---|---|---|---|---|
+| [GPT-6.3 Astra](https://developers.openai.com/api/docs/pricing) | F | F | F | F | F | F | Strong reasoning at a premium. Watch long-context input. |
+| [GPT-6.2 Sol](https://developers.openai.com/api/docs/pricing) | F | F | B | F | F | B | For demanding coding and chat. Test autonomous steps. |
+| [GPT-6 Luna](https://developers.openai.com/api/docs/pricing) | B | B | B | B | B | E | Lower-cost short jobs. Check complex tool sequences. |
+| [GPT-4o](https://developers.openai.com/api/docs/models/gpt-4o) | B | B | B | B | B | B | Existing bills only. Plan migration. |
+| [GPT-4o mini](https://developers.openai.com/api/docs/models/gpt-4o-mini) | E | B | E | E | E | E | Existing bills only. Plan migration. |
+| [o3](https://developers.openai.com/api/docs/models/o3) | B | B | B | F | B | B | Reasoning tokens can add output costs. |
+| [Claude Fable 5.2](https://platform.claude.com/docs/en/about-claude/pricing) | F | F | F | F | F | F | Complex planning. Check access and cost. |
+| [Claude Opus 5.5](https://platform.claude.com/docs/en/about-claude/pricing) | F | F | F | F | F | F | Long agent runs. Include reasoning tokens. |
+| [Claude Sonnet 5.5](https://platform.claude.com/docs/en/about-claude/pricing) | F | F | B | F | F | B | General coding and retrieval. Test long tool chains. |
+| [Claude Haiku 5.5](https://platform.claude.com/docs/en/about-claude/pricing) | B | B | B | E | B | E | Efficient extraction. Pricing rises above 100k input. |
+| [Gemini Neon](https://ai.google.dev/gemini-api/docs/pricing#gemini-4-neon) | F | F | F | F | F | F | Long documents and code. Count reasoning in the output. |
+| [Gemini Helium](https://ai.google.dev/gemini-api/docs/pricing#gemini-helium) | B | B | B | B | B | B | High-volume work with implicit caching. |
+| [Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite) | E | B | B | E | B | E | Fast structured data. Check long or nuanced answers. |
+| [Mistral Large 4](https://docs.mistral.ai/models/mistral-large-4-0) | B | B | F | B | B | B | Long-document synthesis. Validate language coverage. |
+| [Mistral 5 Flash](https://openrouter.ai/mistralai/mistral-5-flash) | B | B | B | B | B | B | Hosted coding and agent tasks. Check the serving route. |
+| [Mistral 5 Nano](https://openrouter.ai/mistralai/mistral-5-nano) | E | B | B | E | E | E | Compact reasoning model. Test multi-step reliability. |
+| [Mistral Small 4](https://docs.mistral.ai/models/mistral-small-4-0-26-03) | E | B | E | E | E | E | No cache saving assumed without a quoted read price. |
+| [DeepSeek V4 Pro](https://api-docs.deepseek.com/quick_start/pricing) | F | F | F | F | F | F | Peak quote. Deferred work assumes off-peak scheduling. |
+| [DeepSeek V4.1 Flash](https://api-docs.deepseek.com/quick_start/pricing) | B | B | B | B | B | B | Peak quote. Requires scheduling for the off-peak rate. |
+| [DeepSeek V3.2](https://openrouter.ai/deepseek/deepseek-v3.2) | E | B | B | E | E | E | Hosted older release. Distinct from the two direct models. |
+| [DeepSeek Flash · off-peak](https://api-docs.deepseek.com/quick_start/pricing) | B | B | B | B | B | B | Off-peak prices already applied. No duplicate discount. |
+| [Qwen3.8 27B](https://console.groq.com/docs/models) | B | B | B | B | B | B | Groq preview. Check availability before deployment. |
+| [GPT-OSS 120B](https://console.groq.com/docs/model/openai/gpt-oss-120b) | B | B | B | B | B | B | Open weights. Batch discounts replace caching. |
+| [GPT-OSS 20B](https://console.groq.com/docs/model/openai/gpt-oss-20b) | E | B | E | E | E | – | Fast classification. Avoid multi-step reasoning. |
+| [Qwen4 Max](https://openrouter.ai/qwen/qwen4-max) | B | F | B | F | B | B | High-end reasoning. Verify residency at the serving host. |
+| [Qwen3.8 Flash](https://openrouter.ai/qwen/qwen3.8-flash) | B | B | B | B | B | E | Fast chat. Check tool consistency. |
+| [Qwen4 35B A3B](https://openrouter.ai/qwen/qwen4-35b-a3b) | E | B | B | B | B | E | Compact multilingual coding. No cache discount assumed. |
+| [Nemotron 3 Ultra](https://openrouter.ai/nvidia/nemotron-3-ultra-550b-a55b) | B | B | B | B | B | B | Larger reasoning and orchestration model. Test latency. |
+| [Nemotron 3.5 Super VL](https://openrouter.ai/nvidia/nemotron-3.5-super-vl) | B | B | B | B | B | E | Multimodal model. Estimate covers text tokens only. |
+| [Nemotron 3.5 Lightning](https://openrouter.ai/nvidia/nemotron-3.5-lightning) | E | B | E | E | E | – | Small active parameter count. Validate classification accuracy. |
 
-## Placements & Benchmark Sources
+The first recommendation is the lowest modeled final cost satisfying the selected scope, token limits and primary task grade. Current-model ties win. The short list may have fewer than three entries when eligibility is narrow. GPT-4o, GPT-4o mini and the alternate Flash window are current-bill inputs only. The hosted DeepSeek option is a value category. No claim is made about its parameter count.
 
-| Task Type | `frontier` Models | `good_enough` Models | `cheapest` Models | Source / Rationale |
-| :--- | :--- | :--- | :--- | :--- |
-| **Chat** | `gpt-4o`, `claude-opus-5.5`, `claude-sonnet-5.5`, `gemini-pro`, `mistral-large-4`, `deepseek-v4-pro` | `gemini-flash`, `deepseek-v4.1-flash`, `mistral-medium-3.5`, `gpt-oss-120b`, `qwen3-27b` | `gpt-4o-mini`, `claude-haiku-5.5`, `gemini-flash-lite`, `mistral-small-4`, `gpt-oss-20b`, `deepseek-v4.1-flash-offpeak` | [LMSYS Chatbot Arena](https://lmarena.ai/) & provider model cards ([OpenAI](https://platform.openai.com/docs/models), [Anthropic](https://docs.anthropic.com/en/docs/about-claude/models)) |
-| **Classification / Extraction** | All `frontier` models | `gpt-4o-mini`, `claude-haiku-5.5`, `gemini-flash`, `mistral-small-4`, `deepseek-v4.1-flash`, `gpt-oss-120b` | `gpt-oss-20b`, `claude-haiku-5.5`, `gpt-4o-mini`, `mistral-small-4`, `gemini-flash-lite`, `deepseek-v4.1-flash-offpeak` | [Artificial Analysis](https://artificialanalysis.ai/) structured JSON/classification evals; small models match frontier accuracy on bounded schemas |
-| **Summarisation** | `gpt-4o`, `claude-sonnet-5.5`, `claude-opus-5.5`, `gemini-pro`, `mistral-large-4`, `deepseek-v4-pro` | `gemini-flash`, `deepseek-v4.1-flash`, `gpt-4o-mini`, `claude-haiku-5.5`, `gpt-oss-120b` | `gpt-oss-20b`, `gemini-flash-lite`, `mistral-small-4`, `deepseek-v4.1-flash-offpeak` | [Artificial Analysis](https://artificialanalysis.ai/) & [Google Gemini long-context docs](https://ai.google.dev/gemini-api/docs/models) |
-| **Code Generation** | `claude-opus-5.5`, `claude-sonnet-5.5`, `o3`, `gpt-4o`, `deepseek-v4-pro`, `gemini-pro` | `deepseek-v4.1-flash`, `mistral-large-4`, `qwen3-27b`, `gemini-flash` | `gpt-4o-mini`, `claude-haiku-5.5`, `mistral-small-4`, `gpt-oss-120b` | [SWE-bench](https://www.swebench.com/) & [LiveCodeBench](https://livecodebench.github.io/) |
-| **RAG / Q&A** | `claude-sonnet-5.5`, `claude-opus-5.5`, `gpt-4o`, `gemini-pro`, `deepseek-v4-pro` | `gemini-flash`, `gpt-4o-mini`, `claude-haiku-5.5`, `deepseek-v4.1-flash`, `mistral-small-4`, `gpt-oss-120b` | `gpt-oss-20b`, `gemini-flash-lite`, `deepseek-v4.1-flash-offpeak` | [MTEB / RAG grounding benchmarks](https://huggingface.co/spaces/mteb/leaderboard) & provider context-window docs |
-| **Agentic / Multi-step** | `claude-opus-5.5`, `claude-sonnet-5.5`, `o3`, `gpt-4o`, `gemini-pro`, `deepseek-v4-pro` | `gemini-flash`, `deepseek-v4.1-flash`, `mistral-large-4`, `qwen3-27b` | `gpt-4o-mini`, `claude-haiku-5.5`, `gpt-oss-120b` | [BFCL Tool-Use Leaderboard](https://gorilla.cs.berkeley.edu/leaderboard.html) |
+Manual and AI entry use zero helper traffic unless specified. The support and RAG examples assume 40% separable context work as an illustration. Check this using traces. An eligible helper must be a small model at balanced classification quality within the chosen scope and context. Set zero when every call must meet the primary task grade.
 
----
-
-## Where Engineering Judgment Was Applied
-1. **Routing Split (Customer Interview #2 — Hélio Arceno):** Real-world agentic users don't just route "easy vs. hard" randomly—they offload **context reading & operationalizing steps** to a small model while keeping **critical reasoning** on a frontier model. For `frontier` / `good_enough` workloads on `chat`, `code`, `rag`, and `agentic`, TokenTrim models a conservative **40% small-model / 60% current-model** routing split (and **0% routing** if the line is already on a `cheapest`-tier model or `classification` where 100% can downgrade).
-2. **Ultra-Cheap Models Excluded From `frontier` Code/Agentic:** `gpt-oss-20b` and `gemini-flash-lite` are never recommended as `frontier` or `good_enough` replacements for `code` or `agentic` tasks to prevent tool-calling regressions.
-3. **Already-Cached Guard (Customer Interview #1 — Flowery):** Many production OpenRouter/Claude users already get automatic cache hits. TokenTrim accepts `alreadyCachedPct` so net-new prompt-caching savings only apply to the *remaining uncached* share of `repeatedPrefixPct`.
+Before migrating, run historical prompts through the chosen endpoint. Compare classification accuracy, factual consistency of summaries, code tests, grounded RAG citations, tool sequences, latency and total tokens. Newly listed, ungraded alternatives appear only in the price browser. There is no automatic live model evaluation.

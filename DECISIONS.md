@@ -41,3 +41,9 @@
 11. **Server-Side Deterministic Recomputation on Save**
     - *Choice:* `POST /api/reports` accepts `lines` + lead metadata and recomputes `CostReport` on the server rather than trusting client-submitted totals.
     - *Why:* Prevents spoofed savings figures on public `/report/[id]` and Open Graph cards.
+
+## Day 6 follow-up on pricing and saves
+
+The earlier fixed 40% split can overstate savings on jobs that must stay entirely on the primary model. New manual and AI jobs now assume zero unless the user specifies a split. Selected examples use 40%. The baseline accounts for existing cache and batch usage. Applying each lever to the previous balance makes signed contributions reconcile to cents. Rank complete plans and group alternate windows for the same model. A callback is a separate opt-in. Save retries use a stable per-intent key so duplicate requests can return a link without repeating email.
+
+A public model listing can establish price and context while leaving a task grade unknown. Keep that market comparison separate from reviewed recommendations. This makes new releases visible without trusting unreviewed traffic or repricing signed-off reports. The trade-off is that pricing.ts still needs periodic review.

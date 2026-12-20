@@ -1,7 +1,7 @@
 # Success Metrics & Guardrails — TokenTrim by Meterline
 
 ## 1. North-Star Metric
-- **Weekly Confirmed & Shared Audits (`confirm_rate × share_or_email_rate`):** Measures how many builders trust the extracted assumptions enough to confirm their numbers and share or export the resulting optimization plan.
+- **Weekly Confirmed & Shared Audits (count):** Total number of audits per week where a user reviews/confirms their extracted workload and saves or shares a `/report/[id]` link. Measures both trust in the model math and organic team distribution.
 
 ---
 
@@ -25,6 +25,13 @@
 
 ## 3. Reliability, Quality & Cost Guardrails
 - **AI Intake Fallback Rate (`%`):** Percentage of `/api/intake` requests falling back to manual entry due to timeout (`10s`), schema mismatch, or rate limiting. *Guardrail:* `< 5%` outside rate limits.
-- **Daily AI Spend Cap (`USD/day`):** Hard-capped at `500` parses/day (`<= $1.00/day` actual, strictly below **$5.00/day** limit) via atomic quota enforcement.
+- **Daily AI Spend Cap (`USD/day`):** Reserve $0.01 per parse, cap reservations at 500 per UTC day and compare actual provider charges with the $5 limit. Pause paid intake if a request could exceed its allowance.
 - **Report Persistence Reliability (`%`):** `100%` of production `POST /api/reports` successes must write to Supabase Postgres (zero silent in-memory fallback).
-- **Zero PII Leakage:** Automated regression test verifies `email`, `companyName`, and custom `line.label` values never appear in `/report/[id]` HTML or JSON.
+- **Zero PII Leakage:** Test the public data object for private details in CI. Repeat the check on rendered HTML and preview images before deployment.
+
+---
+
+## 4. Pivot / Kill Threshold
+- **30-Day Validation Gate (after first 500 completed audits):**
+  - If **Review → Confirmed Report Rate** stays `< 45%` (users distrust extracted numbers or won't edit them), pivot Panel 1 from plain-English guessing to **CSV / OpenRouter ledger upload** as the primary intake path.
+  - If **Report → Email/Share Conversion** is `< 5%` OR **Qualified (`$500+/mo`) Lead-to-Meterline Demo Rate** is `< 1.5%` after 30 days and 200+ qualified audits, sunset the standalone calculator funnel and embed the cost-engine math directly inside Meterline's onboarding SDK/proxy.
