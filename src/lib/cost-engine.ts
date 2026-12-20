@@ -1,5 +1,5 @@
 import {
-  MODELS,
+  MODELS, CATALOG_DATE, WORKLOAD_LIMITS, fitsModel, rateFor,
   ModelSpec,
   QualityTier,
   TaskType,
@@ -21,14 +21,35 @@ export interface WorkloadLineInput {
   alreadyCachedPct?: number;
   /** Share (0-100%) of requests that can wait up to 24h for batch pricing */
   batchEligiblePct: number;
+  /** Portion of all requests currently billed at the provider batch rate. */
+  alreadyBatchedPct?: number;
+  /** Fraction of remaining synchronous work that can be separated as easy operations. */
+  routingPct?: number;
+  scope?: "all" | "direct" | "current";
+}
+
+/** Equal traffic can be intentional. Distinct labels keep those jobs separate. */
+export function hasRepeatedJob(lines: WorkloadLineInput[]) {
+  const jobs = new Set<string>();
+  for (const l of lines) {
+    const key = JSON.stringify([l.label.trim().toLowerCase(), l.modelId, l.taskType,
+      l.monthlyRequests, l.avgInputTokens, l.avgOutputTokens]);
+    if (jobs.has(key)) return true;
+    jobs.add(key);
+  }
+  return false;
 }
 
 export interface ModelOptionSummary {
   modelId: string;
+  source: string;
   name: string;
   providerName: string;
   qualityTier: QualityTier;
+  /** Ranked plan cost. Legacy records lack beforeRoutingCost and show primary-only prices. */
   monthlyCost: number;
+  beforeRoutingCost?: number;
+  routedTo?: string;
   tradeOff: string;
 }
 
@@ -56,10 +77,14 @@ export interface LineCostResult {
     routing: number;
     meterline: number;
   };
+  eligibleCount: number;
+  scope: "all" | "direct" | "current";
+  cacheNote: string | null;
   topThreeOptions: ModelOptionSummary[];
 }
 
 export interface CostReport {
+  catalogDate: string;
   currentMonthlySpend: number;
   /** Monthly spend after independent optimizations (excludes Meterline) */
   optimizedMonthlySpend: number;
@@ -71,7 +96,7 @@ export interface CostReport {
   meterlineMonthlySavings: number;
   withMeterlineMonthlySpend: number;
   withMeterlineAnnualSavings: number;
-  savingsTier: "high_savings" | "standard" | "already_efficient";
+  savingsTier: "quality_upgrade" | "high_savings" | "standard" | "already_efficient";
   leverTotals: {
     downgrade: number;
     caching: number;
@@ -89,8 +114,7 @@ const TIER_RANK: Record<QualityTier, number> = {
 };
 
 const METERLINE_DISCOUNT = 0.2;
-// Conservative 40% routing split for context-reading & ops steps (validated by interview #2)
-const ROUTING_SMALL_SHARE = 0.4;
+const modelFamily = (model: ModelSpec) => model.id.replace(/-offpeak$/, "");
 
 function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) return min;
@@ -98,11 +122,20 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function roundMoney(value: number): number {
-  return Math.round(value * 100) / 100;
+  const scaled = Math.abs(value) * 100;
+  return Math.sign(value) * Math.round(scaled + Number.EPSILON * scaled * 2) / 100 || 0;
 }
 
-function formatShortUsd(value: number): string {
-  return `$${roundMoney(value).toFixed(2)}`;
+/** Use both rounded bill totals so saved reports from earlier versions work too. */
+export function costChange(current: number, proposed: number) {
+  const delta = roundMoney(proposed - current);
+  const monthly = Math.abs(delta);
+  return {
+    increase: delta > 0,
+    monthly,
+    annual: roundMoney(monthly * 12),
+    pct: current > 0 ? Math.round(monthly * 100 / current) : null,
+  };
 }
 
 function meetsQuality(
@@ -115,181 +148,172 @@ function meetsQuality(
   return TIER_RANK[supported] >= TIER_RANK[required];
 }
 
-function computeBaseSpend(
-  model: ModelSpec,
-  monthlyRequests: number,
-  avgInputTokens: number,
-  avgOutputTokens: number,
-  alreadyCachedPct: number
-): number {
-  const inputM = (monthlyRequests * avgInputTokens) / 1_000_000;
-  const outputM = (monthlyRequests * avgOutputTokens) / 1_000_000;
-  const cachedShare = clamp(alreadyCachedPct, 0, 95) / 100;
-  const uncachedInputM = inputM * (1 - cachedShare);
-  const cachedInputM = inputM * cachedShare;
-
-  return (
-    uncachedInputM * model.inputPer1M +
-    cachedInputM * model.cacheReadPer1M +
-    outputM * model.outputPer1M
-  );
+/** The prefix represents an upper bound on reusable tokens. A provider can
+ * bill the batch at half list OR combine that discount with cached reads. */
+export function quote(model: ModelSpec, line: WorkloadLineInput, hits: number, batch: number) {
+  const rate = rateFor(model, line.avgInputTokens);
+  const inM = Math.max(0,line.monthlyRequests) * Math.max(0,line.avgInputTokens) / 1e6;
+  const outM = Math.max(0,line.monthlyRequests) * Math.max(0,line.avgOutputTokens) / 1e6;
+  const list = inM * rate.input + outM * rate.output;
+  const cached = list - inM * hits / 100 * (rate.input - rate.read);
+  if (batch === 0 || model.batchDiscount === 0) return cached;
+  const asyncCost = (model.stack ? cached : list) * (1 - model.batchDiscount);
+  return (1 - batch) * cached + batch * asyncCost;
 }
 
-function findEligibleModels(
-  taskType: TaskType,
-  quality: QualityTier
-): ModelSpec[] {
-  return MODELS.filter((m) => meetsQuality(m, taskType, quality));
+export function inScope(m: ModelSpec, line: WorkloadLineInput) {
+  if (m.baselineOnly || !fitsModel(m, line.avgInputTokens, line.avgOutputTokens)) return false;
+  if (line.scope === "direct") return !m.hosted;
+  if (line.scope !== "current") return true;
+  const now = getModelById(line.modelId);
+  return m.hosted === now.hosted && m.provider === now.provider;
+}
+/** Form validation must never rewrite paid discounts while a person edits a parent field. */
+export function draftIssue(line: WorkloadLineInput) {
+  for (const [label,value,max] of [
+    ["Monthly requests",line.monthlyRequests,WORKLOAD_LIMITS.MAX_REQUESTS],
+    ["Input tokens",line.avgInputTokens,WORKLOAD_LIMITS.MAX_INPUT_TOKENS],
+    ["Output tokens",line.avgOutputTokens,WORKLOAD_LIMITS.MAX_OUTPUT_TOKENS],
+  ] as const) {
+    if (!Number.isInteger(value) || value < 1 || value > max)
+      return `${label} must be a whole number from 1 to ${max.toLocaleString("en-US")}.`;
+  }
+  for (const [label,value,max] of [
+    ["Repeated prefix",line.repeatedPrefixPct,95],["Already cached",line.alreadyCachedPct ?? 0,95],
+    ["Batch eligible",line.batchEligiblePct,100],["Already batched",line.alreadyBatchedPct ?? 0,100],
+    ["Easy work",line.routingPct ?? 0,99],
+  ] as const) {
+    if (!Number.isFinite(value) || value < 0 || value > max)
+      return `${label} must be between 0% and ${max}%.`;
+  }
+  if ((line.alreadyCachedPct ?? 0) > line.repeatedPrefixPct)
+    return "Already cached exceeds repeated prefix. Check both percentages.";
+  if ((line.alreadyBatchedPct ?? 0) > line.batchEligiblePct)
+    return "Already batched exceeds batch eligible. Check both percentages.";
+  return null;
 }
 
-export function calculateLineCost(line: WorkloadLineInput): LineCostResult {
-  const reqs = Math.max(0, line.monthlyRequests || 0);
+export function describePercent(current:number, proposed:number) {
+  const change=costChange(current,proposed);
+  if (change.pct === null) return "n/a";
+  if (change.monthly && change.pct === 0) return "<1%";
+  if (proposed > 0 && !change.increase && change.pct === 100) return ">99%";
+  return `${change.pct}%`;
+}
+
+export function constraintIssue(line: WorkloadLineInput) {
+  const current = getModelById(line.modelId);
+  if (!fitsModel(current, line.avgInputTokens, line.avgOutputTokens))
+    return `${current.name} allows ${current.context.toLocaleString("en-US")} total tokens and ${current.maxOutput.toLocaleString("en-US")} output tokens. Check the per-request volumes.`;
+  if ((line.alreadyBatchedPct ?? 0) > 0 && current.batchDiscount === 0)
+    return "This rate has no additional batch discount. Check the existing batch field.";
+  if ((line.routingPct ?? 0) >= 100)
+    return "Keep some critical work on the primary model. Use 0–99% for easy work.";
+  if (!MODELS.some(m => inScope(m,line) && meetsQuality(m,line.taskType,line.quality)))
+    return "No reviewed plan fits this provider, quality and context. Change the comparison scope or check the workload.";
+  return null;
+}
+
+export function calculateLineCost(line: WorkloadLineInput, scenario: {noNewHits?:boolean} = {}): LineCostResult {
   const inTok = Math.max(0, line.avgInputTokens || 0);
-  const outTok = Math.max(0, line.avgOutputTokens || 0);
   const prefixPct = clamp(line.repeatedPrefixPct, 0, 95);
   const alreadyCachedPct = clamp(line.alreadyCachedPct ?? 0, 0, prefixPct);
   const batchShare = clamp(line.batchEligiblePct, 0, 100) / 100;
 
+  const paidBatchShare = clamp(line.alreadyBatchedPct ?? 0, 0, batchShare * 100) / 100;
+  const routePct = clamp(line.routingPct ?? 0, 0, 99);
   const currentModel = getModelById(line.modelId);
-  const currentMonthlyCost = computeBaseSpend(
-    currentModel,
-    reqs,
-    inTok,
-    outTok,
-    alreadyCachedPct
-  );
-
-  // Eligible models ranked by baseline monthly cost
-  const eligible = findEligibleModels(line.taskType, line.quality)
-    .map((model) => ({
-      model,
-      cost: computeBaseSpend(model, reqs, inTok, outTok, alreadyCachedPct),
-    }))
-    .sort((a, b) => a.cost - b.cost);
-
-  const cheapestEligible = eligible[0]?.model ?? currentModel;
-  const cheapestEligibleCost = eligible[0]?.cost ?? currentMonthlyCost;
-
-  // Lever 1: Model downgrade (only switch if strictly cheaper AND meets required quality)
   const currentMeetsQuality = meetsQuality(currentModel, line.taskType, line.quality);
-  const shouldDowngrade = cheapestEligibleCost < currentMonthlyCost;
-  const activeModel = shouldDowngrade ? cheapestEligible : currentModel;
-  const postDowngradeCost = shouldDowngrade
-    ? cheapestEligibleCost
-    : currentMonthlyCost;
-  const downgradeSavings = Math.max(0, currentMonthlyCost - postDowngradeCost);
+  const currentMonthlyCost = quote(currentModel,line,alreadyCachedPct,paidBatchShare);
+  const pool = MODELS.filter(m => inScope(m,line));
+  const canRoute = ["chat","rag","code","agentic"].includes(line.taskType) && batchShare < 1 && routePct > 0;
+  // Preserve measured hits on the original host. Do not promise a new hit
+  // below a model's minimum cacheable prefix or without a read discount.
+  const possibleHits = (m: ModelSpec) => {
+    if (scenario.noNewHits) return m.id===currentModel.id ? alreadyCachedPct : 0;
+    const r = rateFor(m,inTok);
+    if (r.read >= r.input) return 0;
+    if (inTok * prefixPct / 100 >= m.minCache) return prefixPct;
+    return m.id === currentModel.id ? alreadyCachedPct : 0;
+  };
+  const ops = canRoute ? pool.filter(m => m.tier === "smallest" && meetsQuality(m,"classification","good_enough"))
+    .map(model => ({ model, price: quote(model,line,possibleHits(model),0) }))
+    .sort((a,b) => a.price-b.price) : [];
+  const eligible = pool.filter(m => meetsQuality(m,line.taskType,line.quality))
+    .map(model => {
+      const hits = possibleHits(model);
+      const baseCost = quote(model,line,Math.min(hits,alreadyCachedPct),paidBatchShare);
+      const postCacheCost = quote(model,line,hits,paidBatchShare);
+      // Additional batching is optional when a cache hit is cheaper.
+      const postBatchCost = Math.min(postCacheCost,quote(model,line,hits,batchShare));
+      const helper = model.tier !== "smallest"
+        ? ops.find(o => modelFamily(o.model) !== modelFamily(model)) : undefined;
+      const difference = helper ? Math.max(0, quote(model,line,hits,0) - helper.price) : 0;
+      const finalCost = Math.max(0, postBatchCost - difference * (1 - batchShare) * routePct / 100);
+      const routedTo = roundMoney(postBatchCost) > roundMoney(finalCost) ? helper?.model.name : undefined;
+      return { model, baseCost, postCacheCost, postBatchCost, finalCost, routedTo };
+    })
+    .sort((a,b) => a.finalCost - b.finalCost ||
+      Number(b.model.id === currentModel.id) - Number(a.model.id === currentModel.id) ||
+      a.postBatchCost - b.postBatchCost || a.baseCost - b.baseCost)
+    .filter((p,i,all) => all.findIndex(q => modelFamily(q.model) === modelFamily(p.model)) === i);
 
-  const qualityWarning =
-    !currentMeetsQuality && eligible[0]
-      ? `${currentModel.name} is below your ${line.quality.replace("_", " ")} quality floor for ${line.taskType}; ${eligible[0].model.name} meets it (+${formatShortUsd(Math.max(0, eligible[0].cost - currentMonthlyCost))}/mo).`
-      : null;
+  const plan = eligible[0];
+  if (!plan) throw new Error("No eligible plan for this task and quality floor.");
+  const activeModel = plan.model;
+  const shouldSwitch = activeModel.id !== currentModel.id;
+  const cacheNote = scenario.noNewHits ? "No new cache hits in this scenario." : prefixPct === 0 ? null
+    : rateFor(activeModel,inTok).read >= rateFor(activeModel,inTok).input
+      ? "No read discount quoted for this model."
+      : inTok*prefixPct/100 < activeModel.minCache
+        ? `Prefix below the ${activeModel.minCache}-token cache threshold. No new hits assumed.`
+        : "Assumes matching prefixes become repeat hits. Check actual hit rates and write fees.";
+  const routingSplitNote = plan.routedTo
+    ? `For non-batch work, route ${routePct}% context-reading & ops to ${plan.routedTo} and keep ${roundMoney(100 - routePct)}% critical reasoning on ${activeModel.name}. Test the split before switching.`
+    : null;
 
-  // Lever 2: Prompt caching (ONLY on activeModel & ONLY on net-new uncached prefix)
-  const netNewCacheShare = Math.max(0, prefixPct - alreadyCachedPct) / 100;
-  const totalInputM = (reqs * inTok) / 1_000_000;
-  const cacheRateDelta = Math.max(
-    0,
-    activeModel.inputPer1M - activeModel.cacheReadPer1M
-  );
-  const cachingSavings = totalInputM * netNewCacheShare * cacheRateDelta;
-  const postCacheCost = Math.max(0, postDowngradeCost - cachingSavings);
+  // Adjacent rounded bill balances telescope exactly, even for very small jobs.
+  const balances = [currentMonthlyCost, plan.baseCost, plan.postCacheCost,
+    plan.postBatchCost, plan.finalCost].map(roundMoney);
+  const [baseline, switched, cached, batched, optimized] = balances;
+  const meterline = roundMoney(optimized * METERLINE_DISCOUNT);
+  const net = costChange(baseline, optimized);
+  const qualityWarning = !currentMeetsQuality
+    ? `${currentModel.name} is below your ${line.quality.replace("_", " ")} floor for ${line.taskType}. ${activeModel.name} meets that primary model tier. Net change after all independent steps is ${net.increase ? "+" : net.monthly ? "-" : ""}$${net.monthly.toFixed(2)}/mo.`
+    : null;
 
-  // Lever 3: 24h Batch pricing (applied strictly to post-cache cost)
-  const batchSavings = postCacheCost * batchShare * activeModel.batchDiscount;
-  const postBatchCost = Math.max(0, postCacheCost - batchSavings);
-
-  // Lever 4: Explicit Context/Ops Smart Routing (Interview #2 pattern: 40% context-reading/ops on a smaller ops-capable model, 60% critical reasoning on activeModel)
-  const isContextHeavyTask =
-    line.taskType === "chat" ||
-    line.taskType === "code" ||
-    line.taskType === "rag" ||
-    line.taskType === "agentic";
-  const opsCandidate =
-    isContextHeavyTask && activeModel.tier !== "smallest" && batchShare < 1
-      ? findEligibleModels("classification", "good_enough")
-          .filter((m) => m.id !== activeModel.id)
-          .map((model) => ({
-            model,
-            postCacheCost: computeBaseSpend(
-              model,
-              reqs,
-              inTok,
-              outTok,
-              Math.max(alreadyCachedPct, prefixPct)
-            ),
-          }))
-          .sort((a, b) => a.postCacheCost - b.postCacheCost)[0]
-      : undefined;
-
-  let routingSavings = 0;
-  let routingSplitNote: string | null = null;
-  if (opsCandidate && postBatchCost > 0) {
-    const nonBatchFraction = 1 - batchShare;
-    const activeNonBatchPostCache = postCacheCost * nonBatchFraction;
-    const opsNonBatchPostCache = opsCandidate.postCacheCost * nonBatchFraction;
-    routingSavings = Math.max(
-      0,
-      (activeNonBatchPostCache - opsNonBatchPostCache) * ROUTING_SMALL_SHARE
-    );
-    if (routingSavings > 0.01) {
-      routingSplitNote = `Route 40% of context-reading & ops steps to ${opsCandidate.model.name}; keep 60% critical reasoning on ${activeModel.name}.`;
-    }
-  }
-  const independentOptimizedCost = Math.max(0, postBatchCost - routingSavings);
-  const independentMonthlySavings = Math.max(
-    0,
-    currentMonthlyCost - independentOptimizedCost
-  );
-
-  // Lever 5: Optional Meterline committed capacity (-20% off remaining independent spend)
-  const meterlineSavings = independentOptimizedCost * METERLINE_DISCOUNT;
-  const withMeterlineCost = Math.max(0, independentOptimizedCost - meterlineSavings);
-
-  const recommendedModel = !currentMeetsQuality && eligible[0] ? eligible[0].model : activeModel;
-
-  const reason = qualityWarning
-    ? qualityWarning
-    : shouldDowngrade
-      ? `Switch from ${currentModel.name} to ${activeModel.name} for ${line.taskType} (${line.quality.replace("_", " ")}), then stack caching and batching.`
-      : `${currentModel.name} already fits your ${line.quality.replace("_", " ")} floor; independent savings come from caching, batching, and routing.`;
-
-  const topThreeOptions: ModelOptionSummary[] = eligible
-    .slice(0, 3)
-    .map(({ model, cost }) => ({
-      modelId: model.id,
-      name: model.name,
-      providerName: model.providerName,
-      qualityTier: model.taskSupport[line.taskType] ?? "cheapest",
-      monthlyCost: roundMoney(cost),
-      tradeOff: model.tradeOff,
-    }));
-
+  const reason = qualityWarning ?? (net.increase
+    ? `Keeping ${currentModel.name} costs less. It meets your task tier but is outside the new plan options or has an existing discount. Only switch if the new constraints are required.`
+    : shouldSwitch
+    ? `${activeModel.name} is the lowest estimated eligible plan for ${line.taskType} at your selected quality floor.`
+    : net.monthly ? `Keep ${activeModel.name} and apply the incremental savings shown in the breakdown.`
+      : `Keep ${activeModel.name}. No lower-cost eligible plan was found under these assumptions.`);
+  const topThreeOptions: ModelOptionSummary[] = eligible.slice(0, 3).map(option => ({
+    modelId: option.model.id, source: option.model.source, name: option.model.name, providerName: option.model.providerName,
+    qualityTier: option.model.taskSupport[line.taskType] ?? "cheapest",
+    beforeRoutingCost: roundMoney(option.postBatchCost), monthlyCost: roundMoney(option.finalCost),
+    routedTo: option.routedTo, tradeOff: option.model.tradeOff,
+  }));
   return {
-    id: line.id,
-    label: line.label,
-    currentModel,
-    recommendedModel,
-    currentMonthlyCost: roundMoney(currentMonthlyCost),
-    optimizedMonthlyCost: roundMoney(independentOptimizedCost),
-    monthlySavings: roundMoney(independentMonthlySavings),
-    meterlineMonthlySavings: roundMoney(meterlineSavings),
-    withMeterlineMonthlyCost: roundMoney(withMeterlineCost),
-    qualityWarning,
-    reason,
-    routingSplitNote,
+    eligibleCount: eligible.length, scope: line.scope ?? "all", cacheNote,
+    id: line.id, label: line.label, currentModel, recommendedModel: activeModel,
+    currentMonthlyCost: baseline, optimizedMonthlyCost: optimized,
+    monthlySavings: net.increase ? 0 : net.monthly,
+    meterlineMonthlySavings: meterline,
+    withMeterlineMonthlyCost: roundMoney(optimized - meterline),
+    qualityWarning, reason, routingSplitNote, topThreeOptions,
     levers: {
-      downgrade: roundMoney(downgradeSavings),
-      caching: roundMoney(cachingSavings),
-      batch: roundMoney(batchSavings),
-      routing: roundMoney(routingSavings),
-      meterline: roundMoney(meterlineSavings),
+      downgrade: roundMoney(baseline - switched),
+      caching: roundMoney(switched - cached),
+      batch: roundMoney(cached - batched),
+      routing: roundMoney(batched - optimized),
+      meterline,
     },
-    topThreeOptions,
   };
 }
 
 export function calculateCostReport(lines: WorkloadLineInput[]): CostReport {
-  const results = lines.map(calculateLineCost);
+  const results = lines.map(line=>calculateLineCost(line));
 
   const currentMonthlySpend = roundMoney(
     results.reduce((s, r) => s + r.currentMonthlyCost, 0)
@@ -302,12 +326,24 @@ export function calculateCostReport(lines: WorkloadLineInput[]): CostReport {
   );
   const annualSavings = roundMoney(monthlySavings * 12);
 
-  const meterlineMonthlySavings = roundMoney(
-    results.reduce((s, r) => s + r.meterlineMonthlySavings, 0)
-  );
-  const withMeterlineMonthlySpend = roundMoney(
-    results.reduce((s, r) => s + r.withMeterlineMonthlyCost, 0)
-  );
+  // Meterline bills the whole account. Distribute any fractional cents to the
+  // largest remainders so that six small jobs cannot accumulate rounding drift.
+  const subtotalCents = Math.round(optimizedMonthlySpend * 100);
+  const discountCents = Math.round(subtotalCents * METERLINE_DISCOUNT);
+  const allocations = results.map((line,i) => {
+    const cents = Math.round(line.optimizedMonthlyCost * 100);
+    const fifths = cents % 5;
+    return { i, cents, fifths, share: (cents - fifths) / 5 };
+  });
+  const extra = discountCents - allocations.reduce((sum,v) => sum + v.share, 0);
+  allocations.sort((a,b) => b.fifths - a.fifths || a.i - b.i).forEach((a,rank) => {
+    const credit = a.share + Number(rank < extra);
+    const line = results[a.i];
+    line.levers.meterline = line.meterlineMonthlySavings = credit / 100;
+    line.withMeterlineMonthlyCost = (a.cents - credit) / 100;
+  });
+  const meterlineMonthlySavings = discountCents / 100;
+  const withMeterlineMonthlySpend = (subtotalCents - discountCents) / 100;
   const withMeterlineAnnualSavings = roundMoney(
     Math.max(0, currentMonthlySpend - withMeterlineMonthlySpend) * 12
   );
@@ -321,13 +357,15 @@ export function calculateCostReport(lines: WorkloadLineInput[]): CostReport {
   };
 
   const savingsTier =
-    monthlySavings >= 1000
+    optimizedMonthlySpend > currentMonthlySpend ? "quality_upgrade" :
+    monthlySavings > 1000
       ? "high_savings"
       : monthlySavings < 50
         ? "already_efficient"
         : "standard";
 
   return {
+    catalogDate: CATALOG_DATE,
     currentMonthlySpend,
     optimizedMonthlySpend,
     monthlySavings,
