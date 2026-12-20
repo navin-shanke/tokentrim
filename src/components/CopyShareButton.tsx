@@ -2,30 +2,28 @@
 
 import { useState } from "react";
 
-export function CopyShareButton({ urlPath }: { urlPath: string }) {
-  const [copied, setCopied] = useState(false);
-
-  async function handleCopy() {
+export function CopyShareButton({ url }: { url: string }) {
+  const [status, setStatus] = useState<"ready" | "copied" | "manual">("ready");
+  async function copy() {
     try {
-      const fullUrl =
-        typeof window !== "undefined"
-          ? `${window.location.origin}${urlPath}`
-          : urlPath;
-      await navigator.clipboard.writeText(fullUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
+      await navigator.clipboard.writeText(url);
+      setStatus("copied");
+      window.setTimeout(() => setStatus("ready"), 2500);
     } catch {
-      setCopied(false);
+      setStatus("manual");
     }
   }
-
   return (
-    <button
-      type="button"
-      onClick={handleCopy}
-      className="rounded border border-[#D1D3CB] bg-white hover:border-[#111827] px-3 py-1.5 font-mono text-xs font-medium text-[#111827] transition"
-    >
-      {copied ? "Copied Share URL ✓" : "Copy Share URL"}
-    </button>
+    <div className="min-w-0 space-y-1" aria-live="polite">
+      <button type="button" onClick={copy} className="rounded border border-[#D1D3CB] bg-white hover:border-[#111827] px-3 py-1.5 font-mono text-xs font-medium transition">
+        {status === "copied" ? "Copied Share URL ✓" : "Copy Share URL"}
+      </button>
+      {status === "manual" && (
+        <label className="block text-xs">Select and copy this link
+          <input className="block w-full max-w-52 rounded border p-1" readOnly value={url}
+            onFocus={event => event.currentTarget.select()} />
+        </label>
+      )}
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fraunces, IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import { getTrustedAppOrigin } from "@/lib/reports";
 
 const fraunces = Fraunces({
   variable: "--font-fraunces",
@@ -21,6 +22,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getTrustedAppOrigin()),
   title: "TokenTrim by Meterline — LLM API Cost Ledger & Optimizer",
   description:
     "Describe your LLM workload in plain English or enter usage numbers to uncover cheaper models, caching, batching, and committed-capacity savings.",

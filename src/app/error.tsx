@@ -8,7 +8,7 @@ export default function ErrorBoundary({
 }) {
   function handleRecover() {
     try {
-      window.localStorage.removeItem("tokentrim.workload.v2");
+      window.localStorage.removeItem("tokentrim.state.v3");
     } catch {
       // Ignore storage errors
     }
