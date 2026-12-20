@@ -17,7 +17,7 @@ describe("LLM intake schema validation", () => {
     vi.unstubAllEnvs();
   });
 
-  it("parses valid structured JSON (including markdown fences) and clamps alreadyCachedPct", () => {
+  it("parses valid structured JSON (including markdown fences) and preserves inconsistent cache figures for review", () => {
     const raw = `\`\`\`json
     {
       "lines": [
@@ -44,10 +44,11 @@ describe("LLM intake schema validation", () => {
 
     expect(result.lines).toHaveLength(1);
     expect(result.lines[0].provider).toBe("openai");
-    expect(result.lines[0].alreadyCachedPct).toBe(40);
+    expect(result.lines[0].alreadyCachedPct).toBe(70);
     expect(result.lines[0].inferredFields).toEqual([
       "avgInputTokens",
       "avgOutputTokens",
+      "alreadyBatchedPct","routingPct","alreadyCachedPct",
     ]);
   });
 

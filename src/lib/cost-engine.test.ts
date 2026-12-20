@@ -3,12 +3,13 @@ import { MODELS, PROVIDERS } from "./pricing";
 import { calculateCostReport, calculateLineCost } from "./cost-engine";
 
 describe("pricing catalog", () => {
-  it("supports at least 6 providers with flagship, mid, and smallest models each", () => {
+  it("covers three distinct active models per provider family", () => {
     expect(PROVIDERS.length).toBeGreaterThanOrEqual(6);
     for (const provider of PROVIDERS) {
       const tiers = new Set(
-        MODELS.filter((m) => m.provider === provider.id).map((m) => m.tier)
+        MODELS.filter((m) => m.provider === provider.id && !m.baselineOnly).map((m) => m.tier)
       );
+      expect(new Set(MODELS.filter(m=>m.provider===provider.id && !m.baselineOnly).map(m=>m.id)).size).toBeGreaterThanOrEqual(3);
       expect(tiers.has("flagship")).toBe(true);
       expect(tiers.has("mid")).toBe(true);
       expect(tiers.has("smallest")).toBe(true);
@@ -65,7 +66,7 @@ describe("deterministic cost engine", () => {
 
     // Since 100% is batch-eligible, routing must be $0 (no double-counting)
     expect(res.levers.routing).toBe(0);
-    // Caching must be small because it applies to the downgraded model (~$0.075/1M), not GPT-4o ($2.50/1M)
+    // Caching must be small because it applies to the downgraded model (under $0.10/M), not GPT-4o ($2.50/1M)
     expect(res.levers.caching).toBeLessThan(10);
   });
 
@@ -78,12 +79,13 @@ describe("deterministic cost engine", () => {
       avgInputTokens: 2_000,
       avgOutputTokens: 500,
       taskType: "code",
+      routingPct: 40,
       quality: "frontier",
       repeatedPrefixPct: 30,
       batchEligiblePct: 0,
     });
 
-    expect(["gpt-oss-20b", "gemini-flash-lite"]).not.toContain(
+    expect(["gpt-oss-20b", "gemini-3.5-flash-lite"]).not.toContain(
       res.recommendedModel.id
     );
     expect(res.recommendedModel.taskSupport.code).toBe("frontier");
@@ -131,7 +133,7 @@ describe("deterministic cost engine", () => {
     );
   });
 
-  it("classifies high-savings (>=$1,000/mo) and already-efficient (<$50/mo) reports honestly", () => {
+  it("classifies high-savings (>$1,000/mo) and already-efficient (<$50/mo) reports honestly", () => {
     const high = calculateCostReport([
       {
         id: "h1",
@@ -193,6 +195,7 @@ describe("deterministic cost engine", () => {
       avgInputTokens: 1_500,
       avgOutputTokens: 400,
       taskType: "code",
+      routingPct: 40,
       quality: "frontier",
       repeatedPrefixPct: 30,
       batchEligiblePct: 0,
@@ -200,7 +203,47 @@ describe("deterministic cost engine", () => {
 
     expect(res.qualityWarning).not.toBeNull();
     expect(res.recommendedModel.taskSupport.code).toBe("frontier");
-    expect(res.optimizedMonthlyCost).toBeLessThanOrEqual(res.currentMonthlyCost);
+    // Recommended frontier model (DeepSeek V4 Pro) costs more than gpt-4o-mini, so optimized cost reflects the upgrade
+    expect(res.optimizedMonthlyCost).toBeGreaterThan(res.currentMonthlyCost);
+    expect(res.levers.downgrade).toBeLessThan(0);
+    expect(res.monthlySavings).toBe(0);
+  });
+
+  it("reconciles recommendedModel and optimizedMonthlyCost on quality-floor upgrades and post-cache ranking", () => {
+    const upgrade = calculateLineCost({
+      id: "u1",
+      label: "Under-tiered chat", routingPct: 40,
+      modelId: "gpt-oss-20b",
+      monthlyRequests: 40_000,
+      avgInputTokens: 2_000,
+      avgOutputTokens: 500,
+      taskType: "chat",
+      quality: "frontier",
+      repeatedPrefixPct: 0,
+      batchEligiblePct: 0,
+    });
+    expect(upgrade.recommendedModel.id).toBe("deepseek-v4-pro");
+    expect(upgrade.topThreeOptions[0].beforeRoutingCost).toBe(184.8);
+    expect(upgrade.topThreeOptions[0].monthlyCost).toBe(112.29);
+    expect(upgrade.levers.downgrade).toBe(-164);
+    expect(upgrade.levers.routing).toBe(72.51);
+    expect(upgrade.optimizedMonthlyCost).toBe(112.29);
+    expect(upgrade.monthlySavings).toBe(0);
+
+    const postCacheRank = calculateLineCost({
+      id: "pc1",
+      label: "High-cache frontier classification",
+      modelId: "gpt-4o",
+      monthlyRequests: 40_000,
+      avgInputTokens: 2_000,
+      avgOutputTokens: 500,
+      taskType: "classification",
+      quality: "frontier",
+      repeatedPrefixPct: 95,
+      batchEligiblePct: 0,
+    });
+    expect(postCacheRank.recommendedModel.id).toBe("deepseek-v4-pro");
+    expect(postCacheRank.optimizedMonthlyCost).toBe(87.82);
   });
 
   it("produces non-zero context/ops smart routing savings on flagship reasoning workloads", () => {
@@ -212,6 +255,7 @@ describe("deterministic cost engine", () => {
       avgInputTokens: 3_000,
       avgOutputTokens: 500,
       taskType: "code",
+      routingPct: 40,
       quality: "frontier",
       repeatedPrefixPct: 40,
       batchEligiblePct: 0,
