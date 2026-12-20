@@ -5,16 +5,9 @@ import { notFound } from "next/navigation";
 import { CopyShareButton } from "@/components/CopyShareButton";
 import { getPublicReportById, getTrustedAppOrigin } from "@/lib/reports";
 
-export const instant = false;
+import { formatUsd } from "@/lib/formatting";
 
-function formatUsd(n: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(n);
-}
+export const instant = false;
 
 export async function generateMetadata({
   params,

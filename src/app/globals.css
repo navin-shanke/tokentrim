@@ -130,6 +130,7 @@ main :is(h1,h2,h3,button,strong), main .tabular-nums { overflow-wrap:anywhere; }
   #audit-panel h1 {font-size:2.45rem}
 }
 @media print {
+  @page { margin: 14mm; }
   body, body > div {background: white !important;}
   #audit-panel {width:100%;padding:0;}
   #share-sheet {display:block;}

@@ -1,4 +1,5 @@
 import { costChange } from "@/lib/cost-engine";
+import { formatUsd } from "@/lib/formatting";
 import { ImageResponse } from "next/og";
 import { getPublicReportById } from "@/lib/reports";
 
@@ -8,10 +9,6 @@ export const size = {
 };
 
 export const contentType = "image/png";
-
-function formatUsd(n: number): string {
-  return `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-}
 
 export default async function OpenGraphImage({
   params,
