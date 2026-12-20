@@ -1,3 +1,4 @@
+import { readJsonBody } from "../../../lib/request-body";
 import { NextRequest, NextResponse } from "next/server";
 import {
   INTAKE_SYSTEM_PROMPT,
@@ -5,7 +6,7 @@ import {
   buildIntakeUserPrompt,
   checkPersistentIntakeQuota,
   parseAndValidateIntakeJson,
-} from "@/lib/intake";
+} from "../../../lib/intake";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 const INTAKE_TIMEOUT_MS = 10_000;
@@ -13,8 +14,11 @@ const INTAKE_TIMEOUT_MS = 10_000;
 export async function POST(req: NextRequest) {
   let body: unknown;
   try {
-    body = await req.json();
-  } catch {
+    body = await readJsonBody(req, 16 * 1024);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return NextResponse.json({ fallback: true, error: "Request too large." }, { status: 413 });
+    }
     return NextResponse.json(
       { fallback: true, error: "Invalid request body. Switched to Manual Ledger." },
       { status: 400 }
@@ -48,6 +52,23 @@ export async function POST(req: NextRequest) {
     req.headers.get("x-real-ip") ||
     "unknown";
 
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return NextResponse.json(
+      {
+        fallback: true,
+        error:
+          "AI intake is currently turned off (no GEMINI_API_KEY configured). Use the Manual Ledger below.",
+      },
+      { status: 503 }
+    );
+  }
+
+  const userPrompt = buildIntakeUserPrompt(description);
+  // Conservative text envelope. Recheck the provider rate ceilings at deployment.
+  if (new TextEncoder().encode(INTAKE_SYSTEM_PROMPT + userPrompt).byteLength > 11_000) {
+    return NextResponse.json({ fallback: true, error: "Prompt is too long. Use manual entry." }, { status: 400 });
+  }
   const quota = await checkPersistentIntakeQuota(ip);
   if (!quota.allowed) {
     if (quota.reason === "quota_unavailable") {
@@ -70,27 +91,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json(
-      {
-        fallback: true,
-        error:
-          "AI intake is currently turned off (no GEMINI_API_KEY configured). Use the Manual Ledger below.",
-      },
-      { status: 503 }
-    );
-  }
-
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), INTAKE_TIMEOUT_MS);
 
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
         signal: controller.signal,
         body: JSON.stringify({
           systemInstruction: {
@@ -99,13 +108,14 @@ export async function POST(req: NextRequest) {
           contents: [
             {
               role: "user",
-              parts: [{ text: buildIntakeUserPrompt(description) }],
+              parts: [{ text: userPrompt }],
             },
           ],
           generationConfig: {
+            thinkingConfig: { thinkingLevel: "minimal" },
             responseMimeType: "application/json",
             temperature: 0.1,
-            maxOutputTokens: 1024,
+            maxOutputTokens: 2048,
           },
         }),
       }
@@ -123,10 +133,15 @@ export async function POST(req: NextRequest) {
 
     const data = (await response.json()) as {
       candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
+        finishReason?: string;
+        content?: { parts?: Array<{ text?: string; thought?: boolean }> };
       }>;
     };
-    const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    const candidate = data.candidates?.[0];
+    if (candidate?.finishReason && candidate.finishReason !== "STOP") {
+      return NextResponse.json({ fallback: true, error: "Incomplete AI response. Review manually." }, { status: 422 });
+    }
+    const rawText = candidate?.content?.parts?.filter(p => !p.thought).map(p => p.text ?? "").join("") ?? "";
     const validated = parseAndValidateIntakeJson(rawText);
 
     if (!validated.ok) {

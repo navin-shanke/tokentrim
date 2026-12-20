@@ -1,9 +1,26 @@
 -- TokenTrim Security & Atomic Rate-Limiting Migration
--- Run this in Supabase SQL Editor for project imlaxcznjlbolpprpkgc
+-- Run in the target Supabase SQL Editor.
+
+-- 0. Base public reports table (idempotent so migration succeeds on a fresh database)
+CREATE TABLE IF NOT EXISTS public.tokentrim_reports (
+  id TEXT PRIMARY KEY,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  email TEXT NOT NULL,
+  company_name TEXT,
+  role TEXT,
+  spend_band TEXT,
+  alert_only BOOLEAN NOT NULL DEFAULT FALSE,
+  lines_json JSONB NOT NULL,
+  report_json JSONB NOT NULL
+);
+
+ALTER TABLE public.tokentrim_reports
+  ADD COLUMN IF NOT EXISTS review_requested BOOLEAN NOT NULL DEFAULT FALSE;
+GRANT SELECT, INSERT ON TABLE public.tokentrim_reports TO service_role;
 
 -- 1. Enable Row Level Security on tokentrim_reports and deny all anon/authenticated public access
 --    (Only service_role backend API routes can read/write private lead columns: email, company_name, role, spend_band)
-ALTER TABLE IF EXISTS public.tokentrim_reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.tokentrim_reports ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.tokentrim_reports FROM PUBLIC, anon, authenticated;
 

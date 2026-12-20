@@ -1,3 +1,4 @@
+import { costChange } from "@/lib/cost-engine";
 import { ImageResponse } from "next/og";
 import { getPublicReportById } from "@/lib/reports";
 
@@ -9,7 +10,7 @@ export const size = {
 export const contentType = "image/png";
 
 function formatUsd(n: number): string {
-  return `$${Math.round(n).toLocaleString("en-US")}`;
+  return `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 }
 
 export default async function OpenGraphImage({
@@ -20,7 +21,9 @@ export default async function OpenGraphImage({
   const { id } = await params;
   const data = await getPublicReportById(id);
 
-  const annualSavings = data ? formatUsd(data.report.annualSavings) : "$0";
+  if (!data) return new Response("Report not found", { status: 404 });
+  const net = costChange(data.report.currentMonthlySpend, data.report.optimizedMonthlySpend);
+  const annualChange = net ? formatUsd(net.annual) : "—";
   const currentMonthly = data
     ? formatUsd(data.report.currentMonthlySpend)
     : "$0";
@@ -98,18 +101,18 @@ export default async function OpenGraphImage({
               letterSpacing: "0.08em",
             }}
           >
-            ESTIMATED ANNUAL LLM API SAVINGS
+            ESTIMATED ANNUAL LLM API {net.increase ? "INCREASE" : net.monthly ? "SAVINGS" : "CHANGE"}
           </div>
           <div
             style={{
               display: "flex",
-              fontSize: "108px",
+              fontSize: annualChange.length > 12 ? "66px" : "98px",
               fontWeight: 800,
-              color: "#047857",
+              color: net.increase ? "#C2410C" : "#047857",
               lineHeight: 1,
             }}
           >
-            {`${annualSavings}/yr`}
+            {`${annualChange}/yr`}
           </div>
         </div>
 
@@ -119,7 +122,7 @@ export default async function OpenGraphImage({
             justifyContent: "space-between",
             borderTop: "2px dashed #D1D3CB",
             paddingTop: "24px",
-            fontSize: "26px",
+            fontSize: currentMonthly.length > 10 || optimizedMonthly.length > 10 ? "18px" : "24px",
           }}
         >
           <div style={{ display: "flex", gap: "12px" }}>
@@ -127,8 +130,8 @@ export default async function OpenGraphImage({
             <span style={{ fontWeight: 700 }}>{`${currentMonthly}/mo`}</span>
           </div>
           <div style={{ display: "flex", gap: "12px" }}>
-            <span style={{ color: "#6B7280" }}>Optimized:</span>
-            <span style={{ fontWeight: 700, color: "#047857" }}>
+            <span style={{ color: "#6B7280" }}>{net.increase ? "Proposed:" : "Optimized:"}</span>
+            <span style={{ fontWeight: 700, color: net.increase ? "#C2410C" : "#047857" }}>
               {`${optimizedMonthly}/mo`}
             </span>
           </div>

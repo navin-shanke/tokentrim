@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { CostReport, calculateCostReport } from "./cost-engine";
+import { CostReport, calculateCostReport, constraintIssue, hasRepeatedJob, type costChange } from "./cost-engine";
 import { MODELS, WORKLOAD_LIMITS } from "./pricing";
 
 const MODEL_IDS = MODELS.map((m) => m.id) as [string, ...string[]];
@@ -9,12 +9,12 @@ export const REPORT_RATE_LIMIT_MAX = 10;
 export const REPORT_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 
 export const ReportLineSchema = z.object({
-  id: z.string().min(1).max(80),
+  id: z.string().trim().min(1).max(80),
   label: z.string().trim().min(1).max(80),
   modelId: z.enum(MODEL_IDS),
-  monthlyRequests: z.number().finite().min(WORKLOAD_LIMITS.MIN_REQUESTS).max(WORKLOAD_LIMITS.MAX_REQUESTS),
-  avgInputTokens: z.number().finite().min(WORKLOAD_LIMITS.MIN_TOKENS).max(WORKLOAD_LIMITS.MAX_INPUT_TOKENS),
-  avgOutputTokens: z.number().finite().min(WORKLOAD_LIMITS.MIN_TOKENS).max(WORKLOAD_LIMITS.MAX_OUTPUT_TOKENS),
+  monthlyRequests: z.number().int().min(WORKLOAD_LIMITS.MIN_REQUESTS).max(WORKLOAD_LIMITS.MAX_REQUESTS),
+  avgInputTokens: z.number().int().min(WORKLOAD_LIMITS.MIN_TOKENS).max(WORKLOAD_LIMITS.MAX_INPUT_TOKENS),
+  avgOutputTokens: z.number().int().min(WORKLOAD_LIMITS.MIN_TOKENS).max(WORKLOAD_LIMITS.MAX_OUTPUT_TOKENS),
   taskType: z.enum([
     "chat",
     "classification",
@@ -27,7 +27,12 @@ export const ReportLineSchema = z.object({
   repeatedPrefixPct: z.number().finite().min(0).max(WORKLOAD_LIMITS.MAX_PREFIX_PCT),
   alreadyCachedPct: z.number().finite().min(0).max(WORKLOAD_LIMITS.MAX_PREFIX_PCT).optional().default(0),
   batchEligiblePct: z.number().finite().min(0).max(WORKLOAD_LIMITS.MAX_BATCH_PCT),
-});
+  alreadyBatchedPct: z.number().min(0).max(100).optional().default(0),
+  routingPct: z.number().min(0).max(99).optional().default(0),
+  scope: z.enum(["all","direct","current"]).default("all"),
+}).refine(line => line.alreadyCachedPct <= line.repeatedPrefixPct &&
+  line.alreadyBatchedPct <= line.batchEligiblePct, "Existing discounts exceed eligible traffic.")
+  .refine(line => !constraintIssue(line), "Check token limits, existing rates and comparison scope.");
 
 export const CreateReportSchema = z.object({
   email: z.string().trim().email().max(160),
@@ -37,8 +42,11 @@ export const CreateReportSchema = z.object({
     .enum(["under_100", "100_to_1k", "1k_to_10k", "over_10k", ""])
     .optional()
     .default(""),
+  reviewRequested: z.boolean().optional(),
   alertOnly: z.boolean().optional().default(false),
-  lines: z.array(ReportLineSchema).min(1).max(WORKLOAD_LIMITS.MAX_LINES),
+  lines: z.array(ReportLineSchema).min(1).max(WORKLOAD_LIMITS.MAX_LINES)
+    .refine(items => new Set(items.map(l => l.id)).size === items.length, "Duplicate workload ID.")
+    .refine(items => !hasRepeatedJob(items), "Duplicate workload. Name separate jobs distinctly."),
 });
 
 export type CreateReportInput = z.infer<typeof CreateReportSchema>;
@@ -55,12 +63,18 @@ export interface StoredReportRecord {
   report: CostReport;
 }
 
+export interface PublicWorkloadVolume {
+  monthlyRequests: number;
+  avgInputTokens: number;
+  avgOutputTokens: number;
+}
+
 /** Public view explicitly omits email and companyName */
 export interface PublicReportView {
   id: string;
   createdAt: string;
-  alertOnly: boolean;
   linesCount: number;
+  volumes: PublicWorkloadVolume[];
   report: CostReport;
 }
 
@@ -70,6 +84,7 @@ export function anonymizeReportForPublic(report: CostReport): CostReport {
     ...report,
     lines: report.lines.map((line, idx) => ({
       ...line,
+      id: `line-${idx + 1}`,
       label: `Workload #${idx + 1} (${line.currentModel.name})`,
     })),
   };
@@ -81,8 +96,12 @@ export function toPublicReportView(
   return {
     id: record.id,
     createdAt: record.createdAt,
-    alertOnly: record.alertOnly,
     linesCount: record.lines.length,
+    volumes: record.lines.map((l) => ({
+      monthlyRequests: l.monthlyRequests,
+      avgInputTokens: l.avgInputTokens,
+      avgOutputTokens: l.avgOutputTokens,
+    })),
     report: anonymizeReportForPublic(record.report),
   };
 }
@@ -119,10 +138,22 @@ export async function checkPersistentReportRateLimit(
   ip: string,
   nowMs = Date.now()
 ): Promise<boolean> {
+  return (await reportQuotaStatus(ip, nowMs)) === true;
+}
+
+export async function reportQuotaStatus(
+  ip: string,
+  nowMs = Date.now()
+): Promise<boolean | null> {
+  const isProd = process.env.NODE_ENV === "production";
   const supa = getSupabaseConfig();
-  if (supa && process.env.NODE_ENV !== "test") {
+  if (!supa) {
+    return isProd ? null : checkReportRateLimit(ip, nowMs);
+  }
+  if (process.env.NODE_ENV !== "test") {
     try {
       const res = await fetch(`${supa.url}/rest/v1/rpc/check_and_increment_quota`, {
+        signal: AbortSignal.timeout(3500),
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -135,12 +166,20 @@ export async function checkPersistentReportRateLimit(
           p_max_hits: REPORT_RATE_LIMIT_MAX,
         }),
       });
-      if (res.ok) {
-        const rows = (await res.json()) as Array<{ allowed?: boolean }>;
-        return rows[0]?.allowed !== false;
+      if (!res.ok) {
+        return isProd ? null : checkReportRateLimit(ip, nowMs);
       }
+      const rows = (await res.json()) as unknown;
+      if (
+        !Array.isArray(rows) ||
+        rows.length !== 1 ||
+        typeof (rows[0] as { allowed?: unknown })?.allowed !== "boolean"
+      ) {
+        return isProd ? null : checkReportRateLimit(ip, nowMs);
+      }
+      return (rows[0] as { allowed: boolean }).allowed;
     } catch {
-      // Fall back to process-local check if RPC is unreachable
+      return isProd ? null : checkReportRateLimit(ip, nowMs);
     }
   }
   return checkReportRateLimit(ip, nowMs);
@@ -154,11 +193,16 @@ function getSupabaseConfig() {
 }
 
 export async function createAndSaveReport(
-  input: CreateReportInput
-): Promise<{ record: StoredReportRecord; storage: "supabase" | "memory" }> {
+  input: CreateReportInput,
+  retryKey?: string
+): Promise<{ record: StoredReportRecord; storage: "supabase" | "memory"; replay?: boolean }> {
   // Always recompute cost report deterministically on the server
   const report = calculateCostReport(input.lines);
-  const id = randomUUID().split("-")[0] + randomUUID().split("-")[1];
+  // A fresh client UUID identifies one save intent. Bind it to normalized input
+  // so changing email, consent or lines cannot reuse another report link.
+  const id = retryKey
+    ? createHash("sha256").update(JSON.stringify([retryKey, input])).digest("hex").slice(0,32)
+    : randomUUID().replaceAll("-", "");
   const record: StoredReportRecord = {
     id,
     createdAt: new Date().toISOString(),
@@ -173,6 +217,9 @@ export async function createAndSaveReport(
 
   const isProd = process.env.NODE_ENV === "production";
   const supa = getSupabaseConfig();
+  if (!isProd && memoryReports.has(id)) {
+    return { record: memoryReports.get(id)!, storage: supa ? "supabase" : "memory", replay: true };
+  }
   if (!supa) {
     if (isProd) {
       throw new Error("Report database is not configured in production.");
@@ -183,6 +230,7 @@ export async function createAndSaveReport(
 
   try {
     const res = await fetch(`${supa.url}/rest/v1/tokentrim_reports`, {
+      signal: AbortSignal.timeout(6000),
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -197,6 +245,8 @@ export async function createAndSaveReport(
         company_name: record.companyName || null,
         role: record.role || null,
         spend_band: record.spendBand || null,
+        ...(input.reviewRequested && record.report.savingsTier === "high_savings"
+          ? { review_requested: true } : {}),
         alert_only: record.alertOnly,
         lines_json: record.lines,
         report_json: record.report,
@@ -206,6 +256,13 @@ export async function createAndSaveReport(
     if (res.ok) {
       if (!isProd) memoryReports.set(id, record);
       return { record, storage: "supabase" };
+    }
+    // Concurrent retries race on the database primary key. Only the winner can send mail.
+    if (retryKey && res.status === 409) {
+      const problem = await res.json();
+      if (problem?.code === "23505" && await getPublicReportById(id)) {
+        return { record, storage: "supabase", replay: true };
+      }
     }
     if (isProd) {
       throw new Error(`Supabase report insert failed (${res.status}).`);
@@ -224,18 +281,22 @@ export async function getPublicReportById(
   id: string
 ): Promise<PublicReportView | null> {
   const cleanId = id.trim();
-  if (!cleanId) return null;
+  if (!/^(?:[a-f0-9]{12}|[a-f0-9]{32})$/i.test(cleanId)) return null;
 
   const mem = memoryReports.get(cleanId);
   if (mem) return toPublicReportView(mem);
 
   const supa = getSupabaseConfig();
-  if (!supa) return null;
+  if (!supa) {
+    if (process.env.NODE_ENV === "production") throw new Error("Report storage unavailable.");
+    return null;
+  }
 
   try {
     const res = await fetch(
-      `${supa.url}/rest/v1/tokentrim_reports?id=eq.${encodeURIComponent(cleanId)}&select=id,created_at,alert_only,lines_json,report_json&limit=1`,
+      `${supa.url}/rest/v1/tokentrim_reports?id=eq.${encodeURIComponent(cleanId)}&select=id,created_at,lines_json,report_json&limit=1`,
       {
+        signal: AbortSignal.timeout(6000),
         headers: {
           apikey: supa.key,
           Authorization: `Bearer ${supa.key}`,
@@ -243,26 +304,35 @@ export async function getPublicReportById(
         cache: "no-store",
       }
     );
-    if (!res.ok) return null;
+    if (!res.ok) throw new Error("Report storage unavailable.");
     const rows = (await res.json()) as Array<{
       id: string;
       created_at: string;
-      alert_only: boolean;
       lines_json: unknown[];
       report_json: CostReport;
     }>;
+    if (!Array.isArray(rows)) throw new Error("Unexpected report data.");
     const row = rows[0];
     if (!row) return null;
+
+    const rawLines = Array.isArray(row.lines_json) ? row.lines_json : [];
+    const volumes: PublicWorkloadVolume[] = rawLines
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object"))
+      .map((item) => ({
+        monthlyRequests: Number(item.monthlyRequests) || 0,
+        avgInputTokens: Number(item.avgInputTokens) || 0,
+        avgOutputTokens: Number(item.avgOutputTokens) || 0,
+      }));
 
     return {
       id: row.id,
       createdAt: row.created_at,
-      alertOnly: Boolean(row.alert_only),
-      linesCount: Array.isArray(row.lines_json) ? row.lines_json.length : 1,
+      linesCount: rawLines.length || 1,
+      volumes,
       report: anonymizeReportForPublic(row.report_json),
     };
   } catch {
-    return null;
+    throw new Error("Report storage temporarily unavailable.");
   }
 }
 
@@ -279,8 +349,7 @@ export function getTrustedAppOrigin(): string {
 export async function sendReportEmail(params: {
   to: string;
   reportUrl: string;
-  annualSavings: number;
-  monthlySavings: number;
+  change: ReturnType<typeof costChange>;
   alertOnly: boolean;
 }): Promise<{ sent: boolean; reason?: string }> {
   const apiKey = process.env.RESEND_API_KEY?.trim();
@@ -291,16 +360,19 @@ export async function sendReportEmail(params: {
   const fromAddress =
     process.env.RESEND_FROM_EMAIL?.trim() || "TokenTrim <onboarding@resend.dev>";
 
-  const subject = params.alertOnly
-    ? "Your TokenTrim LLM Cost Audit + Price-Drop Alerts"
-    : `Your TokenTrim Report: Save $${Math.round(params.annualSavings).toLocaleString()}/yr`;
+  const { increase, monthly, annual } = params.change;
+  const direction = increase ? "increase" : "savings";
+  const subject = monthly
+    ? `Your TokenTrim report • $${annual.toFixed(2)}/yr estimated ${direction}`
+    : "Your TokenTrim report • No estimated change";
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; color: #111827; max-width: 560px; margin: 0 auto; padding: 24px; background: #FDFDF8; border: 1px solid #D1D3CB;">
       <p style="font-family: monospace; font-size: 12px; color: #C2410C; margin: 0 0 8px 0;">TOKENTRIM // METERLINE</p>
       <h2 style="margin: 0 0 12px 0;">Your LLM Cost Audit Is Ready</h2>
       <p style="font-size: 15px; line-height: 1.5; color: #374151;">
-        Estimated savings: <strong>$${Math.round(params.monthlySavings).toLocaleString()}/month</strong> ($${Math.round(params.annualSavings).toLocaleString()}/year).
+        Estimated ${direction} of <strong>$${monthly.toFixed(2)}/month</strong> ($${annual.toFixed(2)}/year).
+        ${params.alertOnly ? "You joined the price-drop waitlist." : ""}
       </p>
       <p style="margin: 20px 0;">
         <a href="${params.reportUrl}" style="background: #C2410C; color: #FFFFFF; padding: 12px 20px; text-decoration: none; font-weight: 600; border-radius: 4px; display: inline-block;">
@@ -315,6 +387,7 @@ export async function sendReportEmail(params: {
 
   try {
     const res = await fetch("https://api.resend.com/emails", {
+      signal: AbortSignal.timeout(6000),
       method: "POST",
       headers: {
         "Content-Type": "application/json",

@@ -1,8 +1,9 @@
+import { costChange } from "@/lib/cost-engine";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CopyShareButton } from "@/components/CopyShareButton";
-import { getPublicReportById } from "@/lib/reports";
+import { getPublicReportById, getTrustedAppOrigin } from "@/lib/reports";
 
 export const instant = false;
 
@@ -10,8 +11,8 @@ function formatUsd(n: number): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
-    minimumFractionDigits: n < 10 ? 2 : 0,
-    maximumFractionDigits: n < 10 ? 2 : 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(n);
 }
 
@@ -29,12 +30,15 @@ export async function generateMetadata({
     };
   }
 
-  const savings = formatUsd(data.report.annualSavings);
-  const title = `Save ${savings}/yr on LLM APIs — TokenTrim Cost Audit`;
-  const description = `Current: ${formatUsd(data.report.currentMonthlySpend)}/mo → Optimized: ${formatUsd(data.report.optimizedMonthlySpend)}/mo across ${data.linesCount} workload(s).`;
+  const net = costChange(data.report.currentMonthlySpend, data.report.optimizedMonthlySpend);
+  const title = net.monthly
+    ? `${formatUsd(net.annual)}/yr estimated ${net.increase ? "increase" : net.monthly ? "savings" : "change"} — TokenTrim Cost Audit`
+    : "No estimated cost change — TokenTrim Cost Audit";
+  const description = `Current: ${formatUsd(data.report.currentMonthlySpend)}/mo → ${net.increase ? "Proposed" : "Optimized"}: ${formatUsd(data.report.optimizedMonthlySpend)}/mo across ${data.linesCount} workload(s).`;
 
   return {
     title,
+    robots: { index: false, follow: false },
     description,
     openGraph: {
       title,
@@ -61,21 +65,21 @@ export default async function PublicReportPage({
     notFound();
   }
 
-  const { report } = data;
+  const { report, volumes } = data;
+  const net = costChange(report.currentMonthlySpend, report.optimizedMonthlySpend);
   const leverRows = [
-    { label: "01. Model Downgrade", value: report.leverTotals.downgrade },
+    { label: "01. Model Change", value: report.leverTotals.downgrade },
     { label: "02. Prompt Caching", value: report.leverTotals.caching },
     { label: "03. 24h Batch Pricing", value: report.leverTotals.batch },
-    { label: "04. Smart Routing (40%)", value: report.leverTotals.routing },
-    { label: "05. Meterline Committed (-20%)", value: report.leverTotals.meterline },
+    { label: "04. Smart Routing", value: report.leverTotals.routing },
   ];
-  const maxLever = Math.max(1, ...leverRows.map((l) => l.value));
+  const maxLever = Math.max(1, ...leverRows.map((l) => Math.abs(l.value)));
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FDFDF8] text-[#111827]">
+    <div className="[overflow-wrap:anywhere] min-h-screen flex flex-col bg-[#FDFDF8] text-[#111827]">
       <header className="border-b border-[#D1D3CB] bg-[#FDFDF8]">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-2.5">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <span className="inline-flex h-7 w-7 items-center justify-center rounded bg-[#111827] text-[#FDFDF8] font-mono text-xs font-bold">
               TT
             </span>
@@ -83,12 +87,12 @@ export default async function PublicReportPage({
             <span className="hidden sm:inline font-mono text-xs text-[#6B7280]">
               / PUBLIC REPORT
             </span>
-          </Link>
+          </div>
 
-          <div className="flex items-center gap-2.5">
-            <CopyShareButton urlPath={`/report/${data.id}`} />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <CopyShareButton url={`${getTrustedAppOrigin()}/report/${data.id}`} />
             <Link
-              href="/"
+              href="/#/panel1"
               className="rounded bg-[#C2410C] hover:bg-[#9A3412] px-3 py-1.5 text-xs font-semibold text-white"
             >
               Run Your Own Audit &rarr;
@@ -100,7 +104,7 @@ export default async function PublicReportPage({
       <main className="flex-1 mx-auto w-full max-w-5xl px-4 sm:px-6 py-8 space-y-8">
         <section className="border-b border-[#D1D3CB] pb-6">
           <p className="font-mono text-xs uppercase tracking-widest text-[#C2410C] mb-2">
-            PUBLIC COST AUDIT // PII STRIPPED (ID: {data.id})
+            PUBLIC COST AUDIT · {report.catalogDate ? `Rate snapshot ${report.catalogDate}` : "Archived estimate"}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
             <div className="rounded border border-[#D1D3CB] bg-white p-4">
@@ -111,55 +115,66 @@ export default async function PublicReportPage({
                 {formatUsd(report.currentMonthlySpend)}
               </p>
             </div>
-            <div className="rounded border border-[#047857] bg-white p-4">
-              <p className="font-mono text-[11px] uppercase text-[#047857]">
-                Optimized Monthly Spend
+            <div className={`rounded border bg-white p-4 ${net.increase ? "border-[#C2410C]" : "border-[#047857]"}`}>
+              <p className={`font-mono text-[11px] uppercase ${net.increase ? "text-[#C2410C]" : "text-[#047857]"}`}>
+                {net.increase ? "Proposed Monthly Spend" : "Optimized Monthly Spend"}
               </p>
-              <p className="mt-1 font-mono text-3xl font-bold tabular-nums text-[#047857]">
+              <p className={`mt-1 font-mono text-3xl font-bold tabular-nums ${net.increase ? "text-[#C2410C]" : "text-[#047857]"}`}>
                 {formatUsd(report.optimizedMonthlySpend)}
               </p>
             </div>
             <div className="rounded border border-[#C2410C] bg-[#FFF7ED] p-4">
               <p className="font-mono text-[11px] uppercase text-[#9A3412]">
-                Annual Savings
+                Annual {net.increase ? "Increase" : net.monthly ? "Savings" : "Change"}
               </p>
               <p className="mt-1 font-mono text-3xl font-bold tabular-nums text-[#C2410C]">
-                {formatUsd(report.annualSavings)}/yr
+                {formatUsd(net.annual)}/yr
               </p>
             </div>
           </div>
         </section>
 
+        <p className="text-sm text-[#374151]">
+          This saved estimate uses task-specific tiers and published token prices. Model quality is a judgment. Verify actual context, discounts, hosting and quality before switching. The market feed does not change saved totals.
+        </p>
+
         {/* Lever Contribution Chart */}
         <section className="rounded border border-[#D1D3CB] bg-[#EEEFE9] p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-mono text-xs font-semibold uppercase tracking-wider">
-              Savings Contribution by Lever (Sequential, No Double-Counting)
+              Monthly cost changes by lever
             </h2>
-            <span className="font-mono text-xs text-[#047857] font-semibold">
-              -{formatUsd(report.monthlySavings)}/mo total
+            <span className={`font-mono text-xs ${net.increase ? "text-[#C2410C]" : "text-[#047857]"} font-semibold`}>
+              {net.increase ? "+" : net.monthly ? "−" : ""}{formatUsd(net.monthly)}/mo total
             </span>
           </div>
           <div className="space-y-2.5">
             {leverRows.map((row) => {
-              const pctWidth = Math.round((row.value / maxLever) * 100);
+              const pctWidth = Math.max(0, Math.round((Math.abs(row.value) / maxLever) * 100));
+              const isUpgrade = row.value < 0;
               return (
                 <div key={row.label} className="space-y-1">
                   <div className="flex justify-between font-mono text-xs">
                     <span>{row.label}</span>
                     <span className="font-semibold tabular-nums">
-                      -{formatUsd(row.value)}/mo
+                      {row.value === 0 ? "$0/mo" : isUpgrade ? `+${formatUsd(Math.abs(row.value))}/mo` : `-${formatUsd(row.value)}/mo`}
                     </span>
                   </div>
                   <div className="h-2.5 w-full rounded-sm border border-[#D1D3CB] bg-[#FDFDF8] overflow-hidden">
                     <div
                       style={{ width: `${pctWidth}%` }}
-                      className="h-full bg-[#047857]"
+                      className={isUpgrade ? "h-full bg-[#C2410C]" : "h-full bg-[#047857]"}
                     />
                   </div>
                 </div>
               );
             })}
+          </div>
+          <div className="pt-2 border-t border-dashed border-[#D1D3CB] flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-[#374151]">
+            <span>Optional Meterline Committed Capacity (-20% off remaining spend)</span>
+            <span className="font-semibold text-[#C2410C]">
+              -{formatUsd(report.leverTotals.meterline)}/mo &rarr; {formatUsd(report.withMeterlineMonthlySpend)}/mo
+            </span>
           </div>
         </section>
 
@@ -179,11 +194,22 @@ export default async function PublicReportPage({
                     LINE_0{i + 1}
                   </span>
                   <h3 className="text-base font-bold">{line.label}</h3>
+                  {volumes?.[i] && (
+                    <p className="font-mono text-[11px] text-[#6B7280]">
+                      {volumes[i].monthlyRequests.toLocaleString("en-US")} req/mo &middot;{" "}
+                      {volumes[i].avgInputTokens.toLocaleString("en-US")} in /{" "}
+                      {volumes[i].avgOutputTokens.toLocaleString("en-US")} out tok
+                    </p>
+                  )}
                 </div>
-                <div className="font-mono text-sm font-semibold text-[#047857]">
-                  {line.currentModel.name} ({formatUsd(line.currentMonthlyCost)})
+                <div className={`font-mono text-sm font-semibold ${line.optimizedMonthlyCost > line.currentMonthlyCost ? "text-[#93400B]" : "text-[#047857]"}`}>
+                  {line.currentModel.name} ({formatUsd(line.currentMonthlyCost)}/mo)
                   &rarr; {line.recommendedModel.name} (
                   {formatUsd(line.optimizedMonthlyCost)}/mo)
+                  <div>
+                    {line.optimizedMonthlyCost === line.currentMonthlyCost ? "No change" : <>{line.optimizedMonthlyCost > line.currentMonthlyCost ? "Increase" : "Savings"} of{" "}
+                    {formatUsd(Math.abs(line.optimizedMonthlyCost - line.currentMonthlyCost))}/mo</>}
+                  </div>
                 </div>
               </div>
 
@@ -194,14 +220,15 @@ export default async function PublicReportPage({
                 </p>
               )}
 
-              <div className="overflow-x-auto">
+              <p className="mb-2 text-xs text-[#47574D]">{line.eligibleCount ? `${line.eligibleCount} eligible plans. ` : ""}{line.cacheNote} {line.recommendedModel.offPeak ? "Deferred work assumes DeepSeek off-peak scheduling." : ""}</p>
+              <div className="public-prices recommendation-panel"><div className="comparison-body">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="border-b border-[#D1D3CB] font-mono text-[#6B7280]">
                       <th className="py-2 pr-3">Model</th>
                       <th className="py-2 pr-3">Provider</th>
                       <th className="py-2 pr-3">Quality Tier</th>
-                      <th className="py-2 pr-3">Est. Monthly</th>
+                      <th className="py-2 pr-3">{line.topThreeOptions[0]?.beforeRoutingCost == null ? "Before routing" : "Plan / month"}</th>
                       <th className="py-2">Trade-off</th>
                     </tr>
                   </thead>
@@ -212,18 +239,19 @@ export default async function PublicReportPage({
                         className="border-b border-dashed border-[#D1D3CB]"
                       >
                         <td className="py-2 pr-3 font-semibold">{opt.name}</td>
-                        <td className="py-2 pr-3">{opt.providerName}</td>
+                        <td className="py-2 pr-3"><span className="compact-label">Provider · </span>{opt.providerName}</td>
                         <td className="py-2 pr-3 font-mono">
-                          {opt.qualityTier}
+                          <span className="compact-label">Quality · </span>{opt.qualityTier.replace("_"," ")}
                         </td>
                         <td className="py-2 pr-3 font-mono font-semibold tabular-nums">
-                          {formatUsd(opt.monthlyCost)}
+                          {formatUsd(opt.monthlyCost)}<span className="compact-label">{opt.beforeRoutingCost == null ? "/mo before routing" : "/mo"}</span>
+                          {opt.routedTo && <span className="block text-xs font-normal">Includes {opt.routedTo}</span>}
                         </td>
-                        <td className="py-2 text-[#4B5563]">{opt.tradeOff}</td>
+                        <td className="py-2 text-[#4B5563]"><span className="compact-label">Trade-off · </span>{opt.tradeOff}</td>
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               </div>
             </div>
           ))}
@@ -231,23 +259,22 @@ export default async function PublicReportPage({
 
         {/* Honest Meterline CTA */}
         <section className="rounded border border-[#D1D3CB] bg-[#EEEFE9] p-5">
-          {report.savingsTier === "high_savings" ? (
+          {net.increase ? (
+            <div>
+              <h2 className="text-base font-bold text-[#9A3412]">The proposed plan costs more</h2>
+              <p>Test the proposed model on a small sample before committing to the higher spend.</p>
+            </div>
+          ) : report.savingsTier === "high_savings" ? (
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="text-base font-bold text-[#9A3412]">
-                  High-Savings Workload (&ge;$1,000/mo)
+                  High-Savings Workload (&gt;$1,000/mo)
                 </h2>
                 <p className="text-sm text-[#374151] mt-1">
-                  Meterline&apos;s committed-capacity &amp; routing gateway can
-                  lock in an extra 20% off list rates on top of model downgrades.
+                  To request a Meterline call, open Share in your audit and select the callback option.
                 </p>
               </div>
-              <Link
-                href="/"
-                className="rounded bg-[#C2410C] hover:bg-[#9A3412] px-4 py-2.5 text-sm font-semibold text-white"
-              >
-                Book Meterline Review &rarr;
-              </Link>
+
             </div>
           ) : report.savingsTier === "already_efficient" ? (
             <div>
@@ -255,9 +282,7 @@ export default async function PublicReportPage({
                 Already Lean (&lt;$50/mo potential savings)
               </h2>
               <p className="text-sm text-[#374151] mt-1">
-                We won&apos;t invent fake savings—your setup is already
-                well-optimized. Price-drop alerts notify you whenever providers
-                cut rates for this stack.
+                Check your usage again when prices change. You can join the price-drop waitlist when saving your own audit.
               </p>
             </div>
           ) : (
