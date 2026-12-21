@@ -262,10 +262,31 @@ export function SharePanel({
                       </span>
                     )}
                   </h3>
-                  <p>
-                    {job.monthlyRequests.toLocaleString("en-US")} requests/mo · {job.avgInputTokens}{" "}
-                    input / {job.avgOutputTokens} output tokens per request
-                  </p>
+                  {job.exactInputTokens || job.exactOutputTokens ? (
+                    <div className="space-y-0.5">
+                      <p>Monthly requests: {job.monthlyRequests.toLocaleString("en-US")}</p>
+                      {job.exactInputTokens && (
+                        <p>Exact imported input tokens: {job.exactInputTokens.toLocaleString("en-US")}</p>
+                      )}
+                      {job.exactOutputTokens && (
+                        <p>Exact imported output tokens: {job.exactOutputTokens.toLocaleString("en-US")}</p>
+                      )}
+                      <p>
+                        Average input per request:{" "}
+                        {((job.exactInputTokens ?? job.monthlyRequests * job.avgInputTokens) / job.monthlyRequests).toFixed(2)}{" "}
+                        · Average output per request:{" "}
+                        {((job.exactOutputTokens ?? job.monthlyRequests * job.avgOutputTokens) / job.monthlyRequests).toFixed(2)}
+                      </p>
+                      <p className="text-xs text-[#374151]">
+                        Calculated from exact imported totals. Average tokens per request are shown for reference.
+                      </p>
+                    </div>
+                  ) : (
+                    <p>
+                      {job.monthlyRequests.toLocaleString("en-US")} requests/mo · {job.avgInputTokens}{" "}
+                      input / {job.avgOutputTokens} output tokens per request
+                    </p>
+                  )}
                   <p>
                     {job.isCustomTask ? (
                       <>

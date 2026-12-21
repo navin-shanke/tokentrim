@@ -1,4 +1,4 @@
-import { fitsModel, WORKLOAD_LIMITS as limits, type ModelSpec } from "./pricing";
+import { fitsModel, MODELS, rateFor, WORKLOAD_LIMITS as limits, type ModelSpec } from "./pricing";
 
 export const importLimit = 512 * 1024;
 export type JobVolumes = {
@@ -192,9 +192,24 @@ export function readUsageCsv(text: string, model: ModelSpec): CsvImportResult {
     output = 0,
     hits = 0,
     writes = 0;
-  let batchedRequests = 0,
-    batchedInput = 0,
-    batchedOutput = 0;
+  let syncRequests = 0,
+    syncInputTokens = 0,
+    syncOutputTokens = 0,
+    syncCachedTokens = 0;
+  let batchRequests = 0,
+    batchInputTokens = 0,
+    batchOutputTokens = 0,
+    batchCachedTokens = 0;
+  const rowSummaries: Array<{
+    requests: number;
+    inputTokens: number;
+    outputTokens: number;
+    cachedTokens: number;
+    batched: boolean;
+    avgInputTokens: number;
+    avgOutputTokens: number;
+    longTier: boolean;
+  }> = [];
   let detectedMonth: string | null = null;
   const hasBatchColumn = keys.includes("batch") || keys.includes("service_tier");
   const seen = new Set<string>();
@@ -252,10 +267,30 @@ export function readUsageCsv(text: string, model: ModelSpec): CsvImportResult {
       rowBatched = parseServiceTierBatch(m.service_tier, rowNum);
     }
 
+    const avgRowIn = tin / count;
+    const avgRowOut = tout / count;
+    const rowTier = rateFor(model, avgRowIn);
+    rowSummaries.push({
+      requests: count,
+      inputTokens: tin,
+      outputTokens: tout,
+      cachedTokens: read,
+      batched: rowBatched,
+      avgInputTokens: avgRowIn,
+      avgOutputTokens: avgRowOut,
+      longTier: rowTier.long,
+    });
+
     if (rowBatched) {
-      batchedRequests += count;
-      batchedInput += tin;
-      batchedOutput += tout;
+      batchRequests += count;
+      batchInputTokens += tin;
+      batchOutputTokens += tout;
+      batchCachedTokens += read;
+    } else {
+      syncRequests += count;
+      syncInputTokens += tin;
+      syncOutputTokens += tout;
+      syncCachedTokens += read;
     }
 
     input += tin;
@@ -267,15 +302,36 @@ export function readUsageCsv(text: string, model: ModelSpec): CsvImportResult {
       throw Error("Totals exceed supported limits.");
   }
 
-  // If mixed batched and non-batched rows have materially different token ratios, require separate imports
-  if (batchedRequests > 0 && batchedRequests < total) {
-    const syncReqs = total - batchedRequests;
-    const syncIn = input - batchedInput;
-    const syncOut = output - batchedOutput;
-    const avgSyncIn = syncIn / syncReqs;
-    const avgBatchIn = batchedInput / batchedRequests;
-    const avgSyncOut = syncOut / syncReqs;
-    const avgBatchOut = batchedOutput / batchedRequests;
+  // Fix 1: Reject CSVs whose rows cross any applicable long-context pricing threshold
+  if (rowSummaries.length > 1) {
+    const selectedTiers = new Set(rowSummaries.map((r) => r.longTier));
+    const candidateSpansTier = MODELS.some((m) => {
+      if (m.baselineOnly || !m.longRate) return false;
+      const allFit = rowSummaries.every((r) => fitsModel(m, r.avgInputTokens, r.avgOutputTokens));
+      if (!allFit) return false;
+      const tiers = new Set(rowSummaries.map((r) => rateFor(m, r.avgInputTokens).long));
+      return tiers.size > 1;
+    });
+    if (selectedTiers.size > 1 || candidateSpansTier) {
+      throw Error(
+        "This file contains requests across different pricing tiers. Import each pricing tier as a separate workload to avoid inaccurate cost estimates."
+      );
+    }
+  }
+
+  // Fix 2: Track sync and batch cache ratios independently and reject mixed distributions
+  if (batchRequests > 0 && syncRequests > 0) {
+    const syncCacheRatio = syncInputTokens > 0 ? syncCachedTokens / syncInputTokens : 0;
+    const batchCacheRatio = batchInputTokens > 0 ? batchCachedTokens / batchInputTokens : 0;
+    if (Math.abs(syncCacheRatio - batchCacheRatio) > 1e-9) {
+      throw Error(
+        "Batched and real-time requests have different cache usage. Import them separately for accurate pricing."
+      );
+    }
+    const avgSyncIn = syncInputTokens / syncRequests;
+    const avgBatchIn = batchInputTokens / batchRequests;
+    const avgSyncOut = syncOutputTokens / syncRequests;
+    const avgBatchOut = batchOutputTokens / batchRequests;
     const inDiff = Math.abs(avgSyncIn - avgBatchIn) / Math.max(1, avgSyncIn, avgBatchIn);
     const outDiff = Math.abs(avgSyncOut - avgBatchOut) / Math.max(1, avgSyncOut, avgBatchOut);
     if (inDiff > 0.05 || outDiff > 0.05) {
@@ -306,7 +362,7 @@ export function readUsageCsv(text: string, model: ModelSpec): CsvImportResult {
     },
     writes,
     cachePct: claude || keys.includes("input_cached_tokens") ? (100 * hits) / input : null,
-    alreadyBatchedPct: hasBatchColumn ? Math.round((10000 * batchedRequests) / total) / 100 : null,
+    alreadyBatchedPct: hasBatchColumn ? Math.round((10000 * batchRequests) / total) / 100 : null,
     period: detectedMonth,
   };
 }

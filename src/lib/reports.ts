@@ -75,6 +75,8 @@ export interface PublicWorkloadVolume {
   monthlyRequests: number;
   avgInputTokens: number;
   avgOutputTokens: number;
+  exactInputTokens?: number;
+  exactOutputTokens?: number;
 }
 
 /** Public view explicitly omits email and companyName */
@@ -109,6 +111,8 @@ export function toPublicReportView(
       monthlyRequests: l.monthlyRequests,
       avgInputTokens: l.avgInputTokens,
       avgOutputTokens: l.avgOutputTokens,
+      ...(l.exactInputTokens ? { exactInputTokens: l.exactInputTokens } : {}),
+      ...(l.exactOutputTokens ? { exactOutputTokens: l.exactOutputTokens } : {}),
     })),
     report: anonymizeReportForPublic(record.report),
   };

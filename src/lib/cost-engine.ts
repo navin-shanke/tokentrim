@@ -191,7 +191,7 @@ export function draftIssue(line: WorkloadLineInput) {
       return `${label} must be a whole number from 1 to ${max.toLocaleString("en-US")}.`;
   }
   for (const [label,value,max] of [
-    ["Repeated prefix",line.repeatedPrefixPct,95],["Already cached",line.alreadyCachedPct ?? 0,95],
+    ["Repeated prefix",line.repeatedPrefixPct,WORKLOAD_LIMITS.MAX_PREFIX_PCT],["Already cached",line.alreadyCachedPct ?? 0,WORKLOAD_LIMITS.MAX_PREFIX_PCT],
     ["Batch eligible",line.batchEligiblePct,100],["Already batched",line.alreadyBatchedPct ?? 0,100],
     ["Easy work",line.routingPct ?? 0,99],
   ] as const) {
@@ -249,7 +249,7 @@ export function constraintIssue(line: WorkloadLineInput) {
 
 export function calculateLineCost(line: WorkloadLineInput, scenario: {noNewHits?:boolean} = {}): LineCostResult {
   const inTok = Math.max(0, line.avgInputTokens || 0);
-  const prefixPct = clamp(line.repeatedPrefixPct, 0, 95);
+  const prefixPct = clamp(line.repeatedPrefixPct, 0, WORKLOAD_LIMITS.MAX_PREFIX_PCT);
   const alreadyCachedPct = clamp(line.alreadyCachedPct ?? 0, 0, prefixPct);
   const batchShare = clamp(line.batchEligiblePct, 0, 100) / 100;
 

@@ -128,7 +128,7 @@ export default async function PublicReportPage({
         </section>
 
         <p className="text-sm text-[#374151]">
-          This saved estimate uses task-specific tiers and published token prices. Model quality is a judgment. Verify actual context, discounts, hosting and quality before switching. The market feed does not change saved totals.
+          Catalog rates verified {report.catalogDate}. Live market listings are discovery-only; recommendations rank reviewed eligible plans. Quality tiers are estimates requiring real workload evaluation, and a 99% estimated reduction does not guarantee equivalent accuracy, latency, or production reliability. Smart routing is a simulation only—this tool does not route live traffic. Cache writes, storage, taxes, regional markups, and tool usage are excluded and may cause actual invoices to differ.
         </p>
 
         {/* Lever Contribution Chart */}
@@ -195,11 +195,30 @@ export default async function PublicReportPage({
                   </div>
                   <h3 className="text-base font-bold">{line.label}</h3>
                   {volumes?.[i] && (
-                    <p className="font-mono text-[11px] text-[#6B7280]">
-                      {volumes[i].monthlyRequests.toLocaleString("en-US")} req/mo &middot;{" "}
-                      {volumes[i].avgInputTokens.toLocaleString("en-US")} in /{" "}
-                      {volumes[i].avgOutputTokens.toLocaleString("en-US")} out tok
-                    </p>
+                    volumes[i].exactInputTokens || volumes[i].exactOutputTokens ? (
+                      <div className="font-mono text-[11px] text-[#6B7280] space-y-0.5">
+                        <p>Monthly requests: {volumes[i].monthlyRequests.toLocaleString("en-US")}</p>
+                        {volumes[i].exactInputTokens && (
+                          <p>Exact imported input tokens: {volumes[i].exactInputTokens!.toLocaleString("en-US")}</p>
+                        )}
+                        {volumes[i].exactOutputTokens && (
+                          <p>Exact imported output tokens: {volumes[i].exactOutputTokens!.toLocaleString("en-US")}</p>
+                        )}
+                        <p>
+                          Avg in/req:{" "}
+                          {((volumes[i].exactInputTokens ?? volumes[i].monthlyRequests * volumes[i].avgInputTokens) / volumes[i].monthlyRequests).toFixed(2)}{" "}
+                          &middot; Avg out/req:{" "}
+                          {((volumes[i].exactOutputTokens ?? volumes[i].monthlyRequests * volumes[i].avgOutputTokens) / volumes[i].monthlyRequests).toFixed(2)}{" "}
+                          (Calculated from exact imported totals; averages shown for reference.)
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="font-mono text-[11px] text-[#6B7280]">
+                        {volumes[i].monthlyRequests.toLocaleString("en-US")} req/mo &middot;{" "}
+                        {volumes[i].avgInputTokens.toLocaleString("en-US")} in /{" "}
+                        {volumes[i].avgOutputTokens.toLocaleString("en-US")} out tok
+                      </p>
+                    )
                   )}
                 </div>
                 <div className={`font-mono text-sm font-semibold ${line.optimizedMonthlyCost > line.currentMonthlyCost ? "text-[#93400B]" : "text-[#047857]"}`}>

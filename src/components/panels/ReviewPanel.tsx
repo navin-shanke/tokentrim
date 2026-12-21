@@ -612,7 +612,7 @@ export function ReviewPanel({
                         type="number"
                         step="any"
                         min={0}
-                        max={95}
+                        max={100}
                         value={currentLine.repeatedPrefixPct}
                         onChange={(e) =>
                           onUpdateLine(safeLineIdx, { repeatedPrefixPct: Number(e.target.value) })

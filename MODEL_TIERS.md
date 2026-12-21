@@ -41,4 +41,14 @@ The first recommendation is the lowest modeled final cost satisfying the selecte
 
 Manual and AI entry use zero helper traffic unless specified. The support and RAG examples assume 40% separable context work as an illustration. Check this using traces. An eligible helper must be a small model at balanced classification quality within the chosen scope and context. Set zero when every call must meet the primary task grade.
 
+## Evidence & Benchmark Basis (Fix 5)
+
+- **Official Provider Capability Docs (verified separately from pricing):** [OpenAI Models](https://developers.openai.com/api/docs/models), [Anthropic Models Overview](https://platform.claude.com/docs/en/models/overview), [Google Gemini Models](https://ai.google.dev/gemini-api/docs/models), [Mistral Models](https://docs.mistral.ai/models), [Groq Models](https://console.groq.com/docs/models), [NVIDIA Build Models](https://build.nvidia.com/models), and [OpenRouter Model Catalog](https://openrouter.ai/models).
+- **Independent Public Leaderboards (for task-level cross-checking):** [Artificial Analysis](https://artificialanalysis.ai/), [SWE-bench](https://www.swebench.com/), [LiveBench](https://livebench.ai/), and [LMArena](https://lmarena.ai/).
+- **Provisional Engineering Judgments:** Catalog entries whose exact model IDs lack an independent benchmark score cited in this repository (including newer/preview/hosted variants such as GPT-6 family, Claude 5.5/Fable 5.2, Gemini Neon/Helium/3.5 Flash-Lite, Mistral 4/5, DeepSeek V4/V4.1/V3.2, Qwen3.8/4, GPT-OSS 20B/120B, and Nemotron 3/3.5) are **provisional engineering judgments** based on provider tiering (flagship vs. compact/latency-focused), context/output limits, and intended workload class—not measured pass-rate guarantees.
+- **Workload Limitations:**
+  - *Reasoning & Agentic:* Reasoning-token models (`o3`, flagship/thinking variants) can multiply output token bills; multi-step tool-calling chains require end-to-end reliability testing before switching.
+  - *Coding:* Compact/economy models may pass simple completions while failing multi-file refactors or strict schema adherence.
+  - *RAG & Long-Context:* Performance can degrade near maximum context windows, and long-context pricing thresholds (e.g., `longRate` in `src/lib/pricing.ts`) sharply increase input/output rates.
+
 Before migrating, run historical prompts through the chosen endpoint. Compare classification accuracy, factual consistency of summaries, code tests, grounded RAG citations, tool sequences, latency and total tokens. Newly listed, ungraded alternatives appear only in the price browser. There is no automatic live model evaluation.

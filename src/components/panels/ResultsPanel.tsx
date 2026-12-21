@@ -492,12 +492,33 @@ export function ResultsPanel({
                 <summary className="cursor-pointer font-semibold text-[#175139]">
                   How this job was priced
                 </summary>
-                <p className="mt-2">
-                  {currentLine.monthlyRequests.toLocaleString("en-US")} requests × (
-                  {currentLine.avgInputTokens.toLocaleString("en-US")} input +{" "}
-                  {currentLine.avgOutputTokens.toLocaleString("en-US")} output tokens), at the
-                  prices below per million.
-                </p>
+                {currentLine.exactInputTokens || currentLine.exactOutputTokens ? (
+                  <div className="mt-2 space-y-0.5">
+                    <p>Monthly requests: {currentLine.monthlyRequests.toLocaleString("en-US")}</p>
+                    {currentLine.exactInputTokens && (
+                      <p>Exact imported input tokens: {currentLine.exactInputTokens.toLocaleString("en-US")}</p>
+                    )}
+                    {currentLine.exactOutputTokens && (
+                      <p>Exact imported output tokens: {currentLine.exactOutputTokens.toLocaleString("en-US")}</p>
+                    )}
+                    <p>
+                      Average input per request:{" "}
+                      {((currentLine.exactInputTokens ?? currentLine.monthlyRequests * currentLine.avgInputTokens) / currentLine.monthlyRequests).toFixed(2)}{" "}
+                      · Average output per request:{" "}
+                      {((currentLine.exactOutputTokens ?? currentLine.monthlyRequests * currentLine.avgOutputTokens) / currentLine.monthlyRequests).toFixed(2)}
+                    </p>
+                    <p className="text-xs text-[#374151]">
+                      Calculated from exact imported totals. Average tokens per request are shown for reference.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mt-2">
+                    {currentLine.monthlyRequests.toLocaleString("en-US")} requests × (
+                    {currentLine.avgInputTokens.toLocaleString("en-US")} input +{" "}
+                    {currentLine.avgOutputTokens.toLocaleString("en-US")} output tokens), at the
+                    prices below per million.
+                  </p>
+                )}
                 {[currentLineResult.currentModel, currentLineResult.recommendedModel].map((m, i) => {
                   const r = rateFor(m, currentLine.avgInputTokens);
                   return (
@@ -519,6 +540,9 @@ export function ResultsPanel({
                     </p>
                   );
                 })}
+                <p className="mt-2 text-xs text-[#374151]">
+                  Catalog rates verified {report.catalogDate}. Live market listings are discovery-only and do not alter ranked reviewed plans. Quality tiers are estimates requiring real workload evaluation; a 99% estimated reduction does not guarantee equivalent accuracy, latency, or production reliability. Smart routing is a user-configured financial simulation (this app does not route live traffic). Cache writes, storage, taxes, regional markups, tool usage, and unsupported charges may cause actual invoices to differ.
+                </p>
               </details>
               {currentLineResult.cacheNote && <p>{currentLineResult.cacheNote}</p>}
               {currentLineResult.recommendedModel.offPeak && (

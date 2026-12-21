@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
           generationConfig: {
             thinkingConfig: { thinkingLevel: "minimal" },
             responseMimeType: "application/json",
-            temperature: 0.1,
+            temperature: 0,
             maxOutputTokens: 2048,
           },
         }),

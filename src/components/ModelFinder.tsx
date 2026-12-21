@@ -40,7 +40,7 @@ export default function ModelFinder({ onClose }: { onClose: () => void }) {
             step={key==="budget"?"0.01":1} value={values[key]} placeholder={key==="budget"?"No limit":undefined}
             onChange={e=>set({...values,[key]:e.target.value})}/></label>)}
       </div>
-      <p className="my-4 text-sm">Estimates use standard text rates checked {CATALOG_DATE}. No cache, batch or routing discounts. Quality tiers are estimates. Test accuracy and latency on your own tasks.</p>
+      <p className="my-4 text-sm">Estimates use reviewed standard text rates checked {CATALOG_DATE} (excluding cache writes, storage, taxes, regional markups, and tool usage). No cache, batch or routing discounts are applied. Quality tiers are estimates—not guaranteed accuracy, latency, or reliability. TokenTrim ranks reviewed plans and does not route live production traffic.</p>
       <div aria-live="polite" className="space-y-2">
         {"error" in result ? <p>{result.error}</p> : <>
           <h3 className="font-semibold">{result.monthlyRequests.toLocaleString("en-US")} calls/month · Lowest eligible costs</h3>

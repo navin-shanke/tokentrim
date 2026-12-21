@@ -239,9 +239,9 @@ export function buildCsvLinePatch(
     patch.batchEligiblePct = Math.max(currentLine.batchEligiblePct, payload.alreadyBatchedPct);
   }
   if (payload.cachePct !== null) {
-    const roundedCache = Math.min(95, Math.round(payload.cachePct * 100) / 100);
-    patch.alreadyCachedPct = roundedCache;
-    patch.repeatedPrefixPct = Math.max(currentLine.repeatedPrefixPct, roundedCache);
+    const measuredCache = Math.min(100, Math.max(0, payload.cachePct));
+    patch.alreadyCachedPct = measuredCache;
+    patch.repeatedPrefixPct = Math.max(currentLine.repeatedPrefixPct, measuredCache);
   }
   return patch;
 }
