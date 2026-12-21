@@ -44,3 +44,15 @@ The surprising part was how little of that traffic produced new output. A cost c
   4. `"Yes, I'd try such a tool, but I wouldn't switch models solely based on price. I'd want to see actual performance comparisons, response quality, latency and transparent pricing calculations."`
   5. `"Overall, I'd prefer something that helps me balance cost and quality rather than simply recommending the cheapest model available."`
 - **Insight & Product Change:** Builders will not switch models on price alone—they want transparent pricing math, quality-floor protection (`Balanced` / `Frontier`), and a way to compare real prompt quality before migrating. This directly supports TokenTrim's explicit quality tiers, transparent lever math, and the **Compare Real Model Trials** worksheet (`PlanChecks`). Her request to estimate pre-launch monthly API expenses per user is a clear candidate for a future unit-economics estimator.
+
+---
+
+## 4. Bharat Patel — Founder & CEO, IgniteX Solutions (Advisory / Security Boundary Feedback)
+- **Source & Date:** LinkedIn comment thread (2026-12-21, [linkedin.com/in/bmpatel21](https://www.linkedin.com/in/bmpatel21))
+- **Proof:** [`interview-4-bharat-linkedin-1.jpg`](./references/evidence/interview-4-bharat-linkedin-1.jpg), [`interview-4-bharat-linkedin-2.jpg`](./references/evidence/interview-4-bharat-linkedin-2.jpg)
+- **Verification status:** Advisory founder feedback rather than a paying per-token API customer (`"We actually recommend offline, open-weight models, so per-token API spend isn't really part of the equation for us."`).
+- **Direct Quotes:**
+  1. `"Semantic cache keys that don't bind to identity/permission scope—Agent B ends up getting served a cached output built under Agent A's elevated access."`
+  2. `"Silently downgrading to a smaller model mid-workflow, which often degrades instruction hierarchy and tool-call validation faster than people expect."`
+  3. `"What would earn my trust is policy-pinned routing: letting teams lock sensitive steps as non-downgradable, scope caches by tenant/identity by default, and log why a route or cache hit happened."`
+- **Insight & Product Change:** Confirms why TokenTrim sets `routingPct` to `0%` by default for new AI/manual jobs (allowing users to lock sensitive workflows against mid-workflow downgrades), keeps `customTaskLabel` private, and documents every lever assumption rather than silently routing or caching across permission boundaries.
