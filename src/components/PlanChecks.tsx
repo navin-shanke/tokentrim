@@ -1,10 +1,10 @@
 "use client";
 import {useState} from "react";
 import {type WorkloadLineInput, type CostReport, type LineCostResult, costChange} from "@/lib/cost-engine";
-import {invoiceGap, scenarioFor, compareTrials} from "@/lib/plan-checks";
+import {invoiceGap, scenarioFor, compareOutcomeCosts} from "@/lib/plan-checks";
 
 const usd = (v:number) => v.toLocaleString("en-US",{style:"currency",currency:"USD"});
-const unit = (v:number|null) => v===null?"No accepted answers":v>0&&v<0.000001?"< $0.000001":v.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:6});
+const unit = (v:number|null) => v===null?"No accepted answers":v>0&&v<0.000001?"< $0.000001":v.toLocaleString("en-US",{style:"currency",currency:"USD",minimumFractionDigits:2,maximumFractionDigits:6});
 type Job = {line:WorkloadLineInput;result:LineCostResult;inferredCount:number};
 
 function TryPlan({line,result,inferredCount}:Job){
@@ -32,17 +32,141 @@ function TryPlan({line,result,inferredCount}:Job){
   </details>;
 }
 function Trial({result}: {result:LineCostResult}){
-  const [fields,setFields]=useState(["","","","",""]);
-  const data=fields.every((v,i)=>(i<3?/^\d+$/:/^\d+(?:\.\d{1,9})?$/).test(v))
-    ?compareTrials(+fields[0],+fields[1],+fields[2],+fields[3],+fields[4]):null;
+  const [tasks,setTasks]=useState("");
+  const [curAccepted,setCurAccepted]=useState("");
+  const [propAccepted,setPropAccepted]=useState("");
+  const [curApi,setCurApi]=useState("");
+  const [propApi,setPropApi]=useState("");
+  const [curTool,setCurTool]=useState("0");
+  const [propTool,setPropTool]=useState("0");
+  const [curRetries,setCurRetries]=useState("");
+  const [propRetries,setPropRetries]=useState("");
+  const [curLatency,setCurLatency]=useState("");
+  const [propLatency,setPropLatency]=useState("");
+
+  const isInt = (s:string) => /^\d+$/.test(s.trim());
+  const isDec = (s:string) => /^\d+(?:\.\d{1,9})?$/.test(s.trim());
+  const hasCore = [tasks,curAccepted,propAccepted].every(isInt) && [curApi,propApi].every(isDec);
+  const optOk =
+    isDec(curTool) &&
+    isDec(propTool) &&
+    (!curRetries.trim() || isInt(curRetries)) &&
+    (!propRetries.trim() || isInt(propRetries)) &&
+    (!curLatency.trim() || isDec(curLatency)) &&
+    (!propLatency.trim() || isDec(propLatency));
+
+  const comparison = hasCore && optOk
+    ? compareOutcomeCosts(
+        {
+          tasks: +tasks,
+          accepted: +curAccepted,
+          apiSpend: +curApi,
+          toolSpend: +curTool,
+          retries: curRetries.trim() ? +curRetries : undefined,
+          latencyMs: curLatency.trim() ? +curLatency : undefined,
+        },
+        {
+          tasks: +tasks,
+          accepted: +propAccepted,
+          apiSpend: +propApi,
+          toolSpend: +propTool,
+          retries: propRetries.trim() ? +propRetries : undefined,
+          latencyMs: propLatency.trim() ? +propLatency : undefined,
+        }
+      )
+    : null;
+
+  const anyEntered = [tasks,curAccepted,propAccepted,curApi,propApi,curRetries,propRetries,curLatency,propLatency].some(s=>s.trim()!=="");
+  const isCheaperEffective = Boolean(comparison && comparison.effectiveDiffPct !== null && comparison.effectiveDiffPct > 0);
+  const isHigherEffective = Boolean(comparison && comparison.effectiveDiffPct !== null && comparison.effectiveDiffPct < 0);
+
   return <details>
-    <summary>Compare real test results for {result.label}</summary>
-    <p>Test the same prompts on <strong>{result.currentModel.name}</strong> and the proposed <strong>{result.recommendedModel.name}</strong> plan. Use one grading rule. Include failed calls and retries in each total. This worksheet makes no model calls.</p>
-    <div className="comparison-fields">{["Prompts per plan","Accepted today","Accepted on proposal","Current test cost (USD)","Proposed test cost (USD)"].map((name,i)=>
-      <label key={name}>{name}<input value={fields[i]} autoComplete="off" inputMode={i<3?"numeric":"decimal"} maxLength={20} onChange={e=>setFields(fields.map((s,j)=>i===j?e.target.value:s))}/></label>)}</div>
-    <div role="status">{data?<p className="check-output"><strong>{data.status}</strong><br/>Per accepted answer · today {unit(data.oldUnit)} · proposal {unit(data.newUnit)}. Check response times and critical failures separately.</p>:
-      fields.some(Boolean)?"Enter five valid values. Accepted counts must be whole numbers from zero to the number tested.":null}</div>
-    <button type="button" onClick={()=>setFields(["","","","",""])}>Clear test data</button>
+    <summary>Real-world cost comparison · {result.label}</summary>
+    <p>A cheaper model can cost more when retries, tool calls and failed tasks are included. Compare results from the same set of test tasks on <strong>{result.currentModel.name}</strong> and <strong>{result.recommendedModel.name}</strong>. Total API spend includes all LLM calls, retries and failed attempts.</p>
+    <div className="comparison-fields">
+      <label>Number of test tasks<input value={tasks} autoComplete="off" inputMode="numeric" maxLength={10} onChange={e=>setTasks(e.target.value)}/></label>
+      <label>Accepted answers ({result.currentModel.name})<input value={curAccepted} autoComplete="off" inputMode="numeric" maxLength={10} onChange={e=>setCurAccepted(e.target.value)}/></label>
+      <label>Accepted answers ({result.recommendedModel.name})<input value={propAccepted} autoComplete="off" inputMode="numeric" maxLength={10} onChange={e=>setPropAccepted(e.target.value)}/></label>
+      <label>Total API spend — current (USD, incl. retries)<input value={curApi} autoComplete="off" inputMode="decimal" maxLength={15} onChange={e=>setCurApi(e.target.value)}/></label>
+      <label>Total API spend — proposed (USD, incl. retries)<input value={propApi} autoComplete="off" inputMode="decimal" maxLength={15} onChange={e=>setPropApi(e.target.value)}/></label>
+    </div>
+    <details className="mt-2">
+      <summary>Optional: Retries, external tool costs &amp; latency</summary>
+      <p className="text-xs">Retry count is diagnostic only (not multiplied into API spend). Tool spend defaults to $0 (assuming no external tool fees outside API spend). Leave unmeasured fields blank.</p>
+      <div className="comparison-fields">
+        <label>Total retry attempts (current)<input value={curRetries} autoComplete="off" inputMode="numeric" maxLength={10} placeholder="Not measured" onChange={e=>setCurRetries(e.target.value)}/></label>
+        <label>Total retry attempts (proposed)<input value={propRetries} autoComplete="off" inputMode="numeric" maxLength={10} placeholder="Not measured" onChange={e=>setPropRetries(e.target.value)}/></label>
+        <label>Additional tool cost — current (USD)<input value={curTool} autoComplete="off" inputMode="decimal" maxLength={15} onChange={e=>setCurTool(e.target.value)}/></label>
+        <label>Additional tool cost — proposed (USD)<input value={propTool} autoComplete="off" inputMode="decimal" maxLength={15} onChange={e=>setPropTool(e.target.value)}/></label>
+        <label>Average latency — current (ms)<input value={curLatency} autoComplete="off" inputMode="decimal" maxLength={10} placeholder="Not measured" onChange={e=>setCurLatency(e.target.value)}/></label>
+        <label>Average latency — proposed (ms)<input value={propLatency} autoComplete="off" inputMode="decimal" maxLength={10} placeholder="Not measured" onChange={e=>setPropLatency(e.target.value)}/></label>
+      </div>
+    </details>
+    <div role="status" className="mt-3 space-y-2">
+      {comparison ? (
+        <>
+          <div className="overflow-x-auto rounded border border-[#dedbce] bg-white">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead className="bg-[#f5f4ee] text-[#33463A]">
+                <tr>
+                  <th className="p-2">Metric</th>
+                  <th className="p-2">Current</th>
+                  <th className="p-2">Proposed</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#eceae0]">
+                <tr><td className="p-2">API spend</td><td className="p-2 font-mono">{usd(+curApi)}</td><td className="p-2 font-mono">{usd(+propApi)}</td></tr>
+                <tr><td className="p-2">Additional tool costs</td><td className="p-2 font-mono">{usd(+curTool)}</td><td className="p-2 font-mono">{usd(+propTool)}</td></tr>
+                <tr><td className="p-2 font-semibold">Total effective cost</td><td className="p-2 font-mono font-semibold">{usd(comparison.current.totalCost)}</td><td className="p-2 font-mono font-semibold">{usd(comparison.proposed.totalCost)}</td></tr>
+                <tr><td className="p-2">Successful tasks</td><td className="p-2 font-mono">{curAccepted} / {tasks}</td><td className="p-2 font-mono">{propAccepted} / {tasks}</td></tr>
+                <tr><td className="p-2">Success rate</td><td className="p-2 font-mono">{comparison.current.successRate.toFixed(1)}%</td><td className="p-2 font-mono">{comparison.proposed.successRate.toFixed(1)}%</td></tr>
+                <tr><td className="p-2">Retry attempts</td><td className="p-2 font-mono">{curRetries.trim() || "Not measured"}</td><td className="p-2 font-mono">{propRetries.trim() || "Not measured"}</td></tr>
+                <tr><td className="p-2">Retries per task</td><td className="p-2 font-mono">{comparison.current.retriesPerTask === null ? "Not measured" : comparison.current.retriesPerTask.toFixed(2)}</td><td className="p-2 font-mono">{comparison.proposed.retriesPerTask === null ? "Not measured" : comparison.proposed.retriesPerTask.toFixed(2)}</td></tr>
+                <tr><td className="p-2">Average latency</td><td className="p-2 font-mono">{comparison.current.latencyMs === null ? "Not measured" : `${comparison.current.latencyMs} ms`}</td><td className="p-2 font-mono">{comparison.proposed.latencyMs === null ? "Not measured" : `${comparison.proposed.latencyMs} ms`}</td></tr>
+                <tr className={isCheaperEffective ? "bg-[#ECFDF5] text-[#047857] font-bold" : isHigherEffective ? "bg-[#FFF7ED] text-[#9A3412] font-bold" : "font-bold"}>
+                  <td className="p-2">Cost per successful task</td>
+                  <td className="p-2 font-mono">{unit(comparison.current.costPerSuccessfulTask)}</td>
+                  <td className="p-2 font-mono">
+                    {unit(comparison.proposed.costPerSuccessfulTask)}
+                    {comparison.effectiveDiffPct !== null && comparison.effectiveDiffPct !== 0 && (
+                      <span className="ml-1 text-xs">
+                        ({Math.abs(comparison.effectiveDiffPct).toFixed(2)}% {comparison.effectiveDiffPct > 0 ? "lower" : "higher"})
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          {comparison.zeroAccepted && (
+            <p className="rounded border-l-4 border-[#9A3412] bg-[#FFF7ED] p-2.5 text-xs text-[#9A3412]">
+              No successful tasks recorded. Effective cost cannot be calculated.
+            </p>
+          )}
+          {comparison.lowerApiHigherEffective && (
+            <p className="rounded border-l-4 border-[#9A3412] bg-[#FFF7ED] p-2.5 text-xs text-[#9A3412]">
+              Lower API spending, but higher cost per successful task. Review retries, tool expenses and failed responses before switching.
+            </p>
+          )}
+          {comparison.lowerSuccessRate && (
+            <p className="rounded border-l-4 border-[#9A3412] bg-[#FFF7ED] p-2.5 text-xs text-[#9A3412]">
+              The proposed model completed fewer tasks successfully. Validate output quality before switching.
+            </p>
+          )}
+          {comparison.latencyDeltaMs !== null && (
+            <p className="rounded border-l-4 border-[#9A3412] bg-[#FFF7ED] p-2.5 text-xs text-[#9A3412]">
+              Higher measured latency on proposed model: +{comparison.latencyDeltaMs.toFixed(0)} ms average end-to-end latency.
+            </p>
+          )}
+          <p className="text-xs text-[#43564a]">
+            Based on your entered trial measurements. TokenTrim does not automatically execute or benchmark these models.
+          </p>
+        </>
+      ) : anyEntered ? (
+        <p className="text-xs text-[#9A3412]">Enter valid nonnegative test values. Accepted tasks must be whole numbers from zero to the number tested.</p>
+      ) : null}
+    </div>
+    <button type="button" onClick={()=>{setTasks("");setCurAccepted("");setPropAccepted("");setCurApi("");setPropApi("");setCurTool("0");setPropTool("0");setCurRetries("");setPropRetries("");setCurLatency("");setPropLatency("");}}>Clear test data</button>
   </details>;
 }
 

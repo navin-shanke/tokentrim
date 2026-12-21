@@ -2,7 +2,7 @@
 
 Run `npm ci` and `npm test` from the repository root with Node 24. To run one file, append its relative path after `npm test --`. CI also runs `npm run lint`, `npm run typecheck`, `npm run build` and `npm audit --audit-level=high`.
 
-## 94 tests across fourteen files
+## 99 tests across fifteen files
 
 Two tests iterate over a grid. Their cases overlap. The 1,080-case check independently reconstructs the current, primary and routed bills from published catalog inputs using two cache and batch profiles. The 19,440-case check covers 30 price options × 6 tasks × 3 quality floors × 4 prefix shares × 3 batch shares × 3 output sizes. It checks cent reconciliation, distinct model families, recommendation identity and final price order. Separate tests cover existing discounts and mixed jobs. External prices and real email delivery require independent checks. Network fixtures in the route tests are synthetic.
 
@@ -98,6 +98,7 @@ Two tests iterate over a grid. Their cases overlap. The 1,080-case check indepen
 | `src/lib/final-calculation-integrity.test.ts` | preserves exact imported token totals in public report views without leaking private labels or emails |
 | `src/lib/final-calculation-integrity.test.ts` | verifies 12 synthetic AI intake reliability cases and 100-iteration deterministic calculation repeatability |
 | `src/lib/final-calculation-integrity.test.ts` | tests mocked Resend delivery (acceptance, 403 invalid sender, missing key, timeout, 429, 422, duplicate save idempotency) |
+| `src/lib/outcome-cost.test.ts` | verifies effective cost per successful task (retries, tool spend, latency, zero accepted, validation, small fractions) |
 
 ## Browser regression checklist
 
