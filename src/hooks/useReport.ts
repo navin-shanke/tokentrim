@@ -226,6 +226,7 @@ export function useReport(params: {
               ...(l.isCustomTask
                 ? { isCustomTask: true, customTaskLabel: l.customTaskLabel?.trim() }
                 : {}),
+              ...(l.sensitiveWorkload ? { sensitiveWorkload: true } : {}),
               taskType: l.taskType,
               quality: l.quality,
               repeatedPrefixPct: l.repeatedPrefixPct,

@@ -17,6 +17,7 @@ export interface WorkloadLineInput {
   exactOutputTokens?: number;
   isCustomTask?: boolean;
   customTaskLabel?: string;
+  sensitiveWorkload?: boolean;
   taskType: TaskType;
   quality: QualityTier;
   /** Share (0-95%) of input tokens that are a repeated prefix */
@@ -83,6 +84,7 @@ export interface LineCostResult {
   };
   eligibleCount: number;
   scope: "all" | "direct" | "current";
+  sensitiveWorkload?: boolean;
   cacheNote: string | null;
   topThreeOptions: ModelOptionSummary[];
 }
@@ -240,7 +242,7 @@ export function constraintIssue(line: WorkloadLineInput) {
     return "This rate has no additional batch discount. Check the existing batch field.";
   if ((line.routingPct ?? 0) >= 100)
     return "Keep some critical work on the primary model. Use 0–99% for easy work.";
-  if (!MODELS.some(m => inScope(m,line) && meetsQuality(m,line.taskType,line.quality)))
+  if (!line.sensitiveWorkload && !MODELS.some(m => inScope(m,line) && meetsQuality(m,line.taskType,line.quality)))
     return "No reviewed plan fits this provider, quality and context. Change the comparison scope or check the workload.";
   return null;
 }
@@ -253,15 +255,16 @@ export function calculateLineCost(line: WorkloadLineInput, scenario: {noNewHits?
 
   const paidBatchShare = clamp(line.alreadyBatchedPct ?? 0, 0, batchShare * 100) / 100;
   const routePct = clamp(line.routingPct ?? 0, 0, 99);
+  const sensitive = Boolean(line.sensitiveWorkload);
   const currentModel = getModelById(line.modelId);
   const currentMeetsQuality = meetsQuality(currentModel, line.taskType, line.quality);
   const currentMonthlyCost = quote(currentModel,line,alreadyCachedPct,paidBatchShare);
-  const pool = MODELS.filter(m => inScope(m,line));
-  const canRoute = ["chat","rag","code","agentic"].includes(line.taskType) && batchShare < 1 && routePct > 0;
+  const pool = sensitive ? [currentModel] : MODELS.filter(m => inScope(m,line));
+  const canRoute = !sensitive && ["chat","rag","code","agentic"].includes(line.taskType) && batchShare < 1 && routePct > 0;
   // Preserve measured hits on the original host. Do not promise a new hit
   // below a model's minimum cacheable prefix or without a read discount.
   const possibleHits = (m: ModelSpec) => {
-    if (scenario.noNewHits) return m.id===currentModel.id ? alreadyCachedPct : 0;
+    if (sensitive || scenario.noNewHits) return m.id===currentModel.id ? alreadyCachedPct : 0;
     const r = rateFor(m,inTok);
     if (r.read >= r.input) return 0;
     if (inTok * prefixPct / 100 >= m.minCache) return prefixPct;
@@ -270,7 +273,7 @@ export function calculateLineCost(line: WorkloadLineInput, scenario: {noNewHits?
   const ops = canRoute ? pool.filter(m => m.tier === "smallest" && meetsQuality(m,"classification","good_enough"))
     .map(model => ({ model, price: quote(model,line,possibleHits(model),0) }))
     .sort((a,b) => a.price-b.price) : [];
-  const eligible = pool.filter(m => meetsQuality(m,line.taskType,line.quality))
+  const eligible = (sensitive ? [currentModel] : pool.filter(m => meetsQuality(m,line.taskType,line.quality)))
     .map(model => {
       const hits = possibleHits(model);
       const baseCost = quote(model,line,Math.min(hits,alreadyCachedPct),paidBatchShare);
@@ -293,7 +296,9 @@ export function calculateLineCost(line: WorkloadLineInput, scenario: {noNewHits?
   if (!plan) throw new Error("No eligible plan for this task and quality floor.");
   const activeModel = plan.model;
   const shouldSwitch = activeModel.id !== currentModel.id;
-  const cacheNote = scenario.noNewHits ? "No new cache hits in this scenario." : prefixPct === 0 ? null
+  const cacheNote = sensitive
+    ? "Protected sensitive workload: additional caching assumptions are disabled while preserving existing cache coverage."
+    : scenario.noNewHits ? "No new cache hits in this scenario." : prefixPct === 0 ? null
     : rateFor(activeModel,inTok).read >= rateFor(activeModel,inTok).input
       ? "No read discount quoted for this model."
       : inTok*prefixPct/100 < activeModel.minCache
@@ -310,10 +315,14 @@ export function calculateLineCost(line: WorkloadLineInput, scenario: {noNewHits?
   const meterline = roundMoney(optimized * METERLINE_DISCOUNT);
   const net = costChange(baseline, optimized);
   const qualityWarning = !currentMeetsQuality
-    ? `${currentModel.name} is below your ${line.quality.replace("_", " ")} floor for ${line.taskType}. ${activeModel.name} meets that primary model tier. Net change after all independent steps is ${net.increase ? "+" : net.monthly ? "-" : ""}$${net.monthly.toFixed(2)}/mo.`
+    ? sensitive
+      ? `${currentModel.name} is below your ${line.quality.replace("_", " ")} floor for ${line.taskType}, but Protected Workload Mode prevents model downgrades or cross-provider switching.`
+      : `${currentModel.name} is below your ${line.quality.replace("_", " ")} floor for ${line.taskType}. ${activeModel.name} meets that primary model tier. Net change after all independent steps is ${net.increase ? "+" : net.monthly ? "-" : ""}$${net.monthly.toFixed(2)}/mo.`
     : null;
 
-  const reason = qualityWarning ?? (net.increase
+  const reason = sensitive
+    ? `Protected sensitive workload: kept ${currentModel.name} (${currentModel.providerName}), disabled smart routing and additional caching assumptions while preserving existing discounts.${net.monthly ? ` Eligible 24h batch savings on the current model account for $${net.monthly.toFixed(2)}/mo.` : ""}`
+    : qualityWarning ?? (net.increase
     ? `Keeping ${currentModel.name} costs less. It meets your task tier but is outside the new plan options or has an existing discount. Only switch if the new constraints are required.`
     : shouldSwitch
     ? `${activeModel.name} is the lowest estimated eligible plan for ${line.taskType} at your selected quality floor.`
@@ -326,7 +335,7 @@ export function calculateLineCost(line: WorkloadLineInput, scenario: {noNewHits?
     routedTo: option.routedTo, tradeOff: option.model.tradeOff,
   }));
   return {
-    eligibleCount: eligible.length, scope: line.scope ?? "all", cacheNote,
+    eligibleCount: eligible.length, scope: line.scope ?? "all", sensitiveWorkload: sensitive, cacheNote,
     id: line.id, label: line.label, currentModel, recommendedModel: activeModel,
     currentMonthlyCost: baseline, optimizedMonthlyCost: optimized,
     monthlySavings: net.increase ? 0 : net.monthly,

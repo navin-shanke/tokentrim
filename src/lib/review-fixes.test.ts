@@ -252,6 +252,59 @@ describe("review findings regressions", () => {
     expect(JSON.stringify(pub)).not.toContain("Legal review");
   });
 
+  it("enforces Sensitive Workload Mode: keeps current model/provider, disables routing and new caching, preserves existing discounts", () => {
+    const protectedResult = calculateLineCost({
+      id: "sens-1",
+      label: "Sensitive billing",
+      modelId: "gpt-4o",
+      monthlyRequests: 40000,
+      avgInputTokens: 2000,
+      avgOutputTokens: 300,
+      taskType: "chat",
+      quality: "good_enough",
+      repeatedPrefixPct: 60,
+      alreadyCachedPct: 20,
+      batchEligiblePct: 10,
+      alreadyBatchedPct: 10,
+      routingPct: 40,
+      sensitiveWorkload: true,
+    });
+    expect(protectedResult.sensitiveWorkload).toBe(true);
+    expect(protectedResult.recommendedModel.id).toBe("gpt-4o");
+    expect(protectedResult.levers.downgrade).toBe(0);
+    expect(protectedResult.levers.caching).toBe(0);
+    expect(protectedResult.levers.routing).toBe(0);
+    expect(protectedResult.currentMonthlyCost).toBe(286);
+    expect(protectedResult.optimizedMonthlyCost).toBe(286);
+    expect(protectedResult.reason).toMatch(/Protected sensitive workload/i);
+  });
+
+  it("computes Estimate by Users total requests and cost per active user consistently", () => {
+    const mau = 1000;
+    const reqPerDay = 10;
+    const activeDays = 20;
+    const totalRequests = mau * reqPerDay * activeDays;
+    expect(totalRequests).toBe(200000);
+
+    const res = calculateLineCost({
+      id: "users-1",
+      label: "Forecast",
+      modelId: "gpt-4o-mini",
+      monthlyRequests: totalRequests,
+      avgInputTokens: 2000,
+      avgOutputTokens: 300,
+      taskType: "chat",
+      quality: "good_enough",
+      repeatedPrefixPct: 0,
+      alreadyCachedPct: 0,
+      batchEligiblePct: 0,
+      alreadyBatchedPct: 0,
+    });
+    // 200k * 2000 = 400M in * $0.15 = $60; 200k * 300 = 60M out * $0.60 = $36 => $96.00/mo ($0.096/user)
+    expect(res.currentMonthlyCost).toBe(96);
+    expect(Number((res.currentMonthlyCost / mau).toFixed(3))).toBe(0.096);
+  });
+
   it("clears previous cache % when a subsequent CSV reports 0% cache (GPT-4o $286 -> $304), while preserving manual cache when CSV omits cache data", () => {
     const baseLine = {
       id: "seq-1",

@@ -43,7 +43,7 @@ The surprising part was how little of that traffic produced new output. A cost c
   3. `"The biggest issue is that even during development and debugging, repeated API calls consume a surprising number of tokens. It's difficult to predict the actual cost before launching a product."`
   4. `"Yes, I'd try such a tool, but I wouldn't switch models solely based on price. I'd want to see actual performance comparisons, response quality, latency and transparent pricing calculations."`
   5. `"Overall, I'd prefer something that helps me balance cost and quality rather than simply recommending the cheapest model available."`
-- **Insight & Product Change:** Builders will not switch models on price alone—they want transparent pricing math, quality-floor protection (`Balanced` / `Frontier`), and a way to compare real prompt quality before migrating. This directly supports TokenTrim's explicit quality tiers, transparent lever math, and the **Compare Real Model Trials** worksheet (`PlanChecks`). Her request to estimate pre-launch monthly API expenses per user is a clear candidate for a future unit-economics estimator.
+- **Insight & Product Change:** Builders will not switch models on price alone—they want transparent pricing math, quality-floor protection (`Balanced` / `Frontier`), and a way to compare real prompt quality before migrating. Based on her request for pre-launch monthly forecasting and cost-per-user visibility, we implemented **`Estimate by Users`** (`src/components/EstimateByUsers.tsx`) in Review Workload, reusing `calculateLineCost` to forecast total requests (`MAU × requests/day × active days`) and cost per active user before launch.
 
 ---
 
@@ -55,4 +55,11 @@ The surprising part was how little of that traffic produced new output. A cost c
   1. `"Semantic cache keys that don't bind to identity/permission scope—Agent B ends up getting served a cached output built under Agent A's elevated access."`
   2. `"Silently downgrading to a smaller model mid-workflow, which often degrades instruction hierarchy and tool-call validation faster than people expect."`
   3. `"What would earn my trust is policy-pinned routing: letting teams lock sensitive steps as non-downgradable, scope caches by tenant/identity by default, and log why a route or cache hit happened."`
-- **Insight & Product Change:** Confirms why TokenTrim sets `routingPct` to `0%` by default for new AI/manual jobs (allowing users to lock sensitive workflows against mid-workflow downgrades), keeps `customTaskLabel` private, and documents every lever assumption rather than silently routing or caching across permission boundaries.
+- **Insight & Product Change:** Confirms why TokenTrim sets `routingPct` to `0%` by default for new AI/manual jobs and keeps `customTaskLabel` private. Directly in response to his security-boundary feedback, we implemented **`Protect sensitive workloads`** (`sensitiveWorkload` in `src/lib/cost-engine.ts`, `ReviewPanel.tsx`, `ResultsPanel.tsx`, and `SharePanel.tsx`), which keeps the current model and provider, disables smart routing and additional caching recommendations, preserves existing discounts, and marks the job with a `Protected workload` indicator.
+
+---
+
+## 5. Customer Feedback -> Product Response Summary
+- **Flowery (Multi-agent token consumption):** `alreadyCachedPct` separation (avoiding double-counting existing provider cache hits) and input/output separation were directly driven by Flowery's 165:1 ratio data; multi-workload lines, quality floors, and CSV import were part of the core product design and reinforced by the interview.
+- **Yukta Thakur (Pre-launch cost unpredictability):** Implemented **`Estimate by Users`** in Review Workload to forecast monthly requests and cost per active user.
+- **Bharat Patel (Additional industry feedback on security boundaries):** Implemented **Sensitive Workload Mode (`Protect sensitive workloads`)** as a recommendation-level safeguard.

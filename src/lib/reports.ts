@@ -19,6 +19,7 @@ export const ReportLineSchema = z.object({
   exactOutputTokens: z.number().int().min(WORKLOAD_LIMITS.MIN_TOKENS).max(WORKLOAD_LIMITS.MAX_REQUESTS * WORKLOAD_LIMITS.MAX_OUTPUT_TOKENS).optional(),
   isCustomTask: z.boolean().optional(),
   customTaskLabel: z.string().trim().max(80).optional(),
+  sensitiveWorkload: z.boolean().optional(),
   taskType: z.enum([
     "chat",
     "classification",

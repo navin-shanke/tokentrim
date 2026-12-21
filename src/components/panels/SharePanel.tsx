@@ -251,9 +251,16 @@ export function SharePanel({
                   key={line.id}
                   className="border border-[#D5D0C3] bg-white rounded-lg p-4 space-y-2 text-sm break-inside-avoid"
                 >
-                  <h3 className="font-semibold">
-                    Job {i + 1}
-                    <span className="print:hidden"> · {line.label}</span>
+                  <h3 className="font-semibold flex flex-wrap items-center gap-2">
+                    <span>
+                      Job {i + 1}
+                      <span className="print:hidden"> · {line.label}</span>
+                    </span>
+                    {line.sensitiveWorkload && (
+                      <span className="rounded bg-[#ECFDF5] border border-[#1B5E3F]/30 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#1B5E3F]">
+                        Protected workload
+                      </span>
+                    )}
                   </h3>
                   <p>
                     {job.monthlyRequests.toLocaleString("en-US")} requests/mo · {job.avgInputTokens}{" "}

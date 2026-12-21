@@ -2,7 +2,7 @@
 
 Run `npm ci` and `npm test` from the repository root with Node 24. To run one file, append its relative path after `npm test --`. CI also runs `npm run lint`, `npm run typecheck`, `npm run build` and `npm audit --audit-level=high`.
 
-## 81 tests across twelve files
+## 83 tests across twelve files
 
 Two tests iterate over a grid. Their cases overlap. The 1,080-case check independently reconstructs the current, primary and routed bills from published catalog inputs using two cache and batch profiles. The 19,440-case check covers 30 price options × 6 tasks × 3 quality floors × 4 prefix shares × 3 batch shares × 3 output sizes. It checks cent reconciliation, distinct model families, recommendation identity and final price order. Separate tests cover existing discounts and mixed jobs. External prices and real email delivery require independent checks. Network fixtures in the route tests are synthetic.
 
@@ -89,6 +89,8 @@ Two tests iterate over a grid. Their cases overlap. The 1,080-case check indepen
 | `src/lib/review-fixes.test.ts` | calculates multiple workloads including Other / Custom + standard jobs consistently |
 | `src/lib/review-fixes.test.ts` | clears previous cache % when a subsequent CSV reports 0% cache (GPT-4o $286 -> $304), while preserving manual cache when CSV omits cache data |
 | `src/lib/review-fixes.test.ts` | rejects mismatched exact token totals when monthlyRequests is edited without clearing exact totals |
+| `src/lib/review-fixes.test.ts` | enforces Sensitive Workload Mode: keeps current model/provider, disables routing and new caching, preserves existing discounts |
+| `src/lib/review-fixes.test.ts` | computes Estimate by Users total requests and cost per active user consistently |
 
 ## Browser regression checklist
 

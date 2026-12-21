@@ -1,3 +1,4 @@
+import { EstimateByUsers } from "@/components/EstimateByUsers";
 import { UsageCheck } from "@/components/UsageCheck";
 import { UsageImport } from "@/components/UsageImport";
 import { WorkloadLineInput } from "@/lib/cost-engine";
@@ -522,6 +523,19 @@ export function ReviewPanel({
                       : undefined
                   }
                 />
+                <EstimateByUsers
+                  key={"users-" + currentLine.id}
+                  line={currentLine}
+                  applyRequests={(monthlyRequests) => {
+                    setSampleBackup(null);
+                    onUpdateLine(safeLineIdx, {
+                      monthlyRequests,
+                      exactInputTokens: undefined,
+                      exactOutputTokens: undefined,
+                      inputSource: "manual",
+                    });
+                  }}
+                />
                 <div className="review-row">
                   <label htmlFor="job-volume" className="text-[#374151] font-medium">
                     Monthly requests
@@ -671,26 +685,47 @@ export function ReviewPanel({
                   </label>
                   {["chat", "code", "rag", "agentic"].includes(currentLine.taskType) &&
                     currentLine.batchEligiblePct < 100 && (
-                      <label className="min-w-0 font-medium">
-                        Easy non-batch work %
-                        <input
-                          type="number"
-                          step="any"
-                          min={0}
-                          max={99}
-                          aria-label="Routing percent"
-                          value={currentLine.routingPct ?? 0}
-                          onChange={(e) =>
-                            onUpdateLine(safeLineIdx, { routingPct: Number(e.target.value) })
-                          }
-                          className="block w-full rounded-md border border-[#D5D0C3] bg-white px-2 py-1.5 font-mono"
-                        />
-                        <span className="block font-normal text-xs mt-1">
-                          Only separate operations may use a cheaper model. Use 0 for a strict floor on every step.
-                        </span>
-                      </label>
-                    )}
+                    <label className="min-w-0 font-medium">
+                      Easy non-batch work %
+                      <input
+                        type="number"
+                        step="any"
+                        min={0}
+                        max={99}
+                        disabled={Boolean(currentLine.sensitiveWorkload)}
+                        aria-label="Routing percent"
+                        value={currentLine.sensitiveWorkload ? 0 : (currentLine.routingPct ?? 0)}
+                        onChange={(e) =>
+                          onUpdateLine(safeLineIdx, { routingPct: Number(e.target.value) })
+                        }
+                        className="block w-full rounded-md border border-[#D5D0C3] bg-white disabled:bg-[#F3F4F6] px-2 py-1.5 font-mono"
+                      />
+                      <span className="block font-normal text-xs mt-1">
+                        {currentLine.sensitiveWorkload
+                          ? "Disabled in Protected Sensitive Workload Mode."
+                          : "Only separate operations may use a cheaper model. Use 0 for a strict floor on every step."}
+                      </span>
+                    </label>
+                  )}
                 </div>
+
+                <label className="flex items-start gap-2.5 rounded-lg border border-[#D5D0C3] bg-[#FAF8F2] p-3 text-[13px] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    aria-label="Protect sensitive workloads"
+                    checked={Boolean(currentLine.sensitiveWorkload)}
+                    onChange={(e) =>
+                      onUpdateLine(safeLineIdx, { sensitiveWorkload: e.target.checked })
+                    }
+                    className="mt-0.5 h-4 w-4 accent-[#1B5E3F]"
+                  />
+                  <span>
+                    <strong className="block text-[#1A1C19]">Protect sensitive workloads</strong>
+                    <span className="text-xs text-[#4B5563]">
+                      Prevent model downgrades, cross-provider routing and additional caching assumptions for sensitive operations. Existing discounts stay intact.
+                    </span>
+                  </span>
+                </label>
 
                 <div className="review-row">
                   <label htmlFor="job-quality" className="text-[#374151] font-medium">

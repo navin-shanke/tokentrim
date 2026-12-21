@@ -200,6 +200,7 @@ export function sanitizeLine(raw: Partial<UIWorkloadLine>, idx: number): UIWorkl
     isCustomTask: Boolean(raw.isCustomTask),
     customTaskLabel: typeof raw.customTaskLabel === "string" ? raw.customTaskLabel.slice(0, 80) : undefined,
     customTaskNeedsTarget: Boolean(raw.customTaskNeedsTarget),
+    sensitiveWorkload: Boolean(raw.sensitiveWorkload),
     inputSource: raw.inputSource,
     taskType: raw.taskType && Object.hasOwn(TASK_LABELS, raw.taskType) ? raw.taskType : "chat",
     quality:

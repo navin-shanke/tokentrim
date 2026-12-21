@@ -314,6 +314,20 @@ export function ResultsPanel({
             {currentLineResult?.eligibleCount} eligible plans · Prices checked {CATALOG_DATE}.
             Quality tiers are estimates. Test representative prompts before switching.
           </p>
+          {currentLineResult?.sensitiveWorkload && (
+            <div
+              role="status"
+              className="rounded-lg border border-[#1B5E3F]/30 bg-[#ECFDF5] px-4 py-2.5 text-xs text-[#1B5E3F] flex flex-wrap items-center gap-2"
+            >
+              <span className="rounded bg-[#1B5E3F] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-white">
+                Protected workload
+              </span>
+              <span>
+                Sensitive Workload Mode active: kept current model &amp; provider, disabled smart
+                routing and new caching assumptions, and preserved existing discounts.
+              </span>
+            </div>
+          )}
           <button
             type="button"
             aria-pressed={showComparisonOnPanel3}
