@@ -2,7 +2,7 @@
 
 Run `npm ci` and `npm test` from the repository root with Node 24. To run one file, append its relative path after `npm test --`. CI also runs `npm run lint`, `npm run typecheck`, `npm run build` and `npm audit --audit-level=high`.
 
-## 83 tests across twelve files
+## 87 tests across thirteen files
 
 Two tests iterate over a grid. Their cases overlap. The 1,080-case check independently reconstructs the current, primary and routed bills from published catalog inputs using two cache and batch profiles. The 19,440-case check covers 30 price options × 6 tasks × 3 quality floors × 4 prefix shares × 3 batch shares × 3 output sizes. It checks cent reconciliation, distinct model families, recommendation identity and final price order. Separate tests cover existing discounts and mixed jobs. External prices and real email delivery require independent checks. Network fixtures in the route tests are synthetic.
 
@@ -103,3 +103,7 @@ Two tests iterate over a grid. Their cases overlap. The 1,080-case check indepen
 6. At 390 and 1440 px verify one visible header, one progress bar after Describe and one current step. Reload Share, use Back and Forward, edit a job and verify that future steps lock again. A public report has one home link. Its monthly figures must fit without horizontal scrolling.
 7. Import one allowed CSV preview, apply it and recheck inferred cache shares. Try an unmatched model and an invalid row. Confirm that the previous numbers remain intact.
 8. Compare a matching and a mismatched invoice. Remove newly projected discounts, then compare equal-size test sets with different accepted counts and costs. Verify that the confirmed plan, public page and printed report exclude the private worksheet inputs.
+
+### Model finder
+
+Four tests in `src/lib/model-finder.test.ts` check repeatability, task and quality filtering, standard pricing, budget and context constraints, and invalid inputs. For a browser check, open the finder with the example values. Chat costs $2.88/month, code costs $1.15/month and frontier code costs $46.20/month at the December 20 catalog rates. A zero budget should return no match. Close with Escape and confirm the existing draft survives.

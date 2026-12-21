@@ -127,7 +127,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function roundMoney(value: number): number {
+export function roundMoney(value: number): number {
   const scaled = Math.abs(value) * 100;
   return Math.sign(value) * Math.round(scaled + Number.EPSILON * scaled * 2) / 100 || 0;
 }
@@ -144,7 +144,7 @@ export function costChange(current: number, proposed: number) {
   };
 }
 
-function meetsQuality(
+export function meetsQuality(
   model: ModelSpec,
   taskType: TaskType,
   required: QualityTier

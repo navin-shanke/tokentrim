@@ -63,3 +63,9 @@ The surprising part was how little of that traffic produced new output. A cost c
 - **Flowery (Multi-agent token consumption):** `alreadyCachedPct` separation (avoiding double-counting existing provider cache hits) and input/output separation were directly driven by Flowery's 165:1 ratio data; multi-workload lines, quality floors, and CSV import were part of the core product design and reinforced by the interview.
 - **Yukta Thakur (Pre-launch cost unpredictability):** Implemented **`Estimate by Users`** in Review Workload to forecast monthly requests and cost per active user.
 - **Bharat Patel (Additional industry feedback on security boundaries):** Implemented **Sensitive Workload Mode (`Protect sensitive workloads`)** as a recommendation-level safeguard.
+
+### Additional feedback from a live demonstration on 21 December 2026
+
+During a Google Meet demo, a participant asked whether TokenTrim could recommend a model for a particular purpose. I took that question a step further. Someone planning a new project may have no current provider or bill to enter. I added **Find my model** so they can compare estimated monthly and per-user costs without a baseline. The finder deliberately omits savings claims because there is no prior bill to compare against.
+
+This is a paraphrase of partial feedback. Paid API usage, monthly spend and direct quotes remain unconfirmed. I have excluded this exchange from the qualifying interview count.

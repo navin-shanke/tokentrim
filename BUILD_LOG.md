@@ -41,3 +41,5 @@
 **Learned:** Testing the cost engine across thousands of permutations, running end-to-end CSV/JSON browser sequences, and code-splitting secondary panels on mobile catches subtle state bugs and keeps mobile TBT near 10–20 ms without cutting features.
 **Stuck on:** None on engineering (technical implementation frozen after production verification); external Resend recipient delivery remains limited to the account owner without a verified custom domain.
 **Tomorrow:** Submitted by 21 Dec 2026, 11:59 PM IST.
+
+**21 December follow-up to Day 6.** After a live demo raised a question about task-specific recommendations, I used AI assistance to add a separate model finder for new projects. It reuses the catalog and standard quoting logic. Browser testing caught an incorrect exclusion of models that offer off-peak discounts. The finder now includes their regular rates and has four regression tests.

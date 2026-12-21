@@ -10,6 +10,11 @@ import {
   samplePercent,
 } from "@/lib/workload";
 import React from "react";
+import dynamic from "next/dynamic";
+
+const ModelFinder = dynamic(() => import("../ModelFinder"), {
+  loading: () => <p role="status">Loading model finder…</p>,
+});
 
 export interface DescribePanelProps {
   plainText: string;
@@ -49,6 +54,7 @@ export function DescribePanel({
   onEnterManually,
   onResumeReview,
 }: DescribePanelProps) {
+  const [finding, setFinding] = React.useState(false);
   return (
     <section>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center pb-8 lg:pb-4">
@@ -310,6 +316,10 @@ export function DescribePanel({
               &#9998; {edited || confirmed ? "Resume review" : "Enter Manually"}
             </button>
           </div>
+          <button type="button" disabled={isParsing} aria-haspopup="dialog"
+            className="mt-4 text-sm text-[#155438] underline underline-offset-4 cursor-pointer"
+            onClick={() => setFinding(true)}>Starting a new project? Find my model</button>
+          {finding && <ModelFinder onClose={() => setFinding(false)} />}
         </div>
 
         <div
