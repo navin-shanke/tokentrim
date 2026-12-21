@@ -70,12 +70,12 @@ it("compares cost per accepted answer and warns when quality declines",()=>{
 });
 it("imports OpenAI text rows by weighted average with included reads counted once",()=>{
  const x=readUsageCsv("\uFEFF"+csv+row+'\r\n"gpt-4o",1,6000,3300,20',current);
- expect(x.volumes).toEqual({monthlyRequests:3,avgInputTokens:3000,avgOutputTokens:60});
+ expect(x.volumes).toEqual({monthlyRequests:3,avgInputTokens:3000,avgOutputTokens:60,exactInputTokens:9000,exactOutputTokens:180});
  expect(x.cachePct).toBe(50);
 });
 it("imports Claude regular input, cache creation and read tokens exactly once",()=>{
  const x=readUsageCsv("model,requests,uncached_input_tokens,cache_read_input_tokens,cache_creation_input_tokens,output_tokens\nclaude-sonnet-5.5,2,200,1400,400,80",getModelById("claude-sonnet-5.5"));
- expect(x.volumes).toEqual({monthlyRequests:2,avgInputTokens:1000,avgOutputTokens:40});
+ expect(x.volumes).toEqual({monthlyRequests:2,avgInputTokens:1000,avgOutputTokens:40,exactInputTokens:2000,exactOutputTokens:80});
  expect(x.writes).toBe(400);expect(x.cachePct).toBe(70);
 });
 it("refuses duplicate, mixed-model or broken CSV rows instead of partial imports",()=>{

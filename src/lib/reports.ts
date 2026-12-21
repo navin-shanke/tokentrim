@@ -15,6 +15,10 @@ export const ReportLineSchema = z.object({
   monthlyRequests: z.number().int().min(WORKLOAD_LIMITS.MIN_REQUESTS).max(WORKLOAD_LIMITS.MAX_REQUESTS),
   avgInputTokens: z.number().int().min(WORKLOAD_LIMITS.MIN_TOKENS).max(WORKLOAD_LIMITS.MAX_INPUT_TOKENS),
   avgOutputTokens: z.number().int().min(WORKLOAD_LIMITS.MIN_TOKENS).max(WORKLOAD_LIMITS.MAX_OUTPUT_TOKENS),
+  exactInputTokens: z.number().int().min(WORKLOAD_LIMITS.MIN_TOKENS).max(WORKLOAD_LIMITS.MAX_REQUESTS * WORKLOAD_LIMITS.MAX_INPUT_TOKENS).optional(),
+  exactOutputTokens: z.number().int().min(WORKLOAD_LIMITS.MIN_TOKENS).max(WORKLOAD_LIMITS.MAX_REQUESTS * WORKLOAD_LIMITS.MAX_OUTPUT_TOKENS).optional(),
+  isCustomTask: z.boolean().optional(),
+  customTaskLabel: z.string().trim().max(80).optional(),
   taskType: z.enum([
     "chat",
     "classification",
@@ -32,6 +36,9 @@ export const ReportLineSchema = z.object({
   scope: z.enum(["all","direct","current"]).default("all"),
 }).refine(line => line.alreadyCachedPct <= line.repeatedPrefixPct &&
   line.alreadyBatchedPct <= line.batchEligiblePct, "Existing discounts exceed eligible traffic.")
+  .refine(line => !line.isCustomTask || Boolean(line.customTaskLabel?.trim()), "Custom workload requires a description.")
+  .refine(line => line.exactInputTokens === undefined || Math.abs(line.exactInputTokens - line.monthlyRequests * line.avgInputTokens) <= line.monthlyRequests, "Exact input tokens inconsistent with average.")
+  .refine(line => line.exactOutputTokens === undefined || Math.abs(line.exactOutputTokens - line.monthlyRequests * line.avgOutputTokens) <= line.monthlyRequests, "Exact output tokens inconsistent with average.")
   .refine(line => !constraintIssue(line), "Check token limits, existing rates and comparison scope.");
 
 export const CreateReportSchema = z.object({

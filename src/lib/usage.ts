@@ -5,12 +5,16 @@ import { WORKLOAD_LIMITS, type ProviderId } from "./pricing";
 
 const count = z.number().int().nonnegative().max(100_000_000);
 const openAI = z.object({
-  input_tokens: count, output_tokens: count,
+  input_tokens: count,
+  output_tokens: count,
+  total_tokens: count.optional(),
   input_tokens_details: z.object({cached_tokens:count.optional(),cache_write_tokens:count.optional()}).nullish(),
   output_tokens_details:z.object({reasoning_tokens:count.optional()}).nullish()
 });
 const chat = z.object({
-  prompt_tokens:count,completion_tokens:count,
+  prompt_tokens:count,
+  completion_tokens:count,
+  total_tokens: count.optional(),
   prompt_tokens_details:z.object({cached_tokens:count.optional()}).nullish(),
   completion_tokens_details:z.object({reasoning_tokens:count.optional()}).nullish()
 });
@@ -57,6 +61,9 @@ export function usageFor(provider:ProviderId, text:string):UsageSample {
     const isChat="prompt_tokens" in a;
     input=isChat?a.prompt_tokens:a.input_tokens;
     output=isChat?a.completion_tokens:a.output_tokens;
+    if (a.total_tokens !== undefined && a.total_tokens !== input + output) {
+      throw Error("OpenAI total_tokens disagrees with input + output tokens.");
+    }
     read=isChat?a.prompt_tokens_details?.cached_tokens:a.input_tokens_details?.cached_tokens;
     writes=isChat?undefined:a.input_tokens_details?.cache_write_tokens;
     const reasoning=isChat?a.completion_tokens_details?.reasoning_tokens:a.output_tokens_details?.reasoning_tokens;

@@ -13,6 +13,10 @@ export interface WorkloadLineInput {
   monthlyRequests: number;
   avgInputTokens: number;
   avgOutputTokens: number;
+  exactInputTokens?: number;
+  exactOutputTokens?: number;
+  isCustomTask?: boolean;
+  customTaskLabel?: string;
   taskType: TaskType;
   quality: QualityTier;
   /** Share (0-95%) of input tokens that are a repeated prefix */
@@ -152,8 +156,14 @@ function meetsQuality(
  * bill the batch at half list OR combine that discount with cached reads. */
 export function quote(model: ModelSpec, line: WorkloadLineInput, hits: number, batch: number) {
   const rate = rateFor(model, line.avgInputTokens);
-  const inM = Math.max(0,line.monthlyRequests) * Math.max(0,line.avgInputTokens) / 1e6;
-  const outM = Math.max(0,line.monthlyRequests) * Math.max(0,line.avgOutputTokens) / 1e6;
+  const inM =
+    (line.exactInputTokens && line.exactInputTokens > 0
+      ? line.exactInputTokens
+      : Math.max(0, line.monthlyRequests) * Math.max(0, line.avgInputTokens)) / 1e6;
+  const outM =
+    (line.exactOutputTokens && line.exactOutputTokens > 0
+      ? line.exactOutputTokens
+      : Math.max(0, line.monthlyRequests) * Math.max(0, line.avgOutputTokens)) / 1e6;
   const list = inM * rate.input + outM * rate.output;
   const cached = list - inM * hits / 100 * (rate.input - rate.read);
   if (batch === 0 || model.batchDiscount === 0) return cached;
@@ -190,6 +200,27 @@ export function draftIssue(line: WorkloadLineInput) {
     return "Already cached exceeds repeated prefix. Check both percentages.";
   if ((line.alreadyBatchedPct ?? 0) > line.batchEligiblePct)
     return "Already batched exceeds batch eligible. Check both percentages.";
+  if (line.exactInputTokens !== undefined) {
+    if (
+      !Number.isInteger(line.exactInputTokens) ||
+      line.exactInputTokens < line.monthlyRequests ||
+      line.exactInputTokens > WORKLOAD_LIMITS.MAX_REQUESTS * WORKLOAD_LIMITS.MAX_INPUT_TOKENS
+    ) {
+      return "Imported total input tokens are outside supported limits.";
+    }
+  }
+  if (line.exactOutputTokens !== undefined) {
+    if (
+      !Number.isInteger(line.exactOutputTokens) ||
+      line.exactOutputTokens < line.monthlyRequests ||
+      line.exactOutputTokens > WORKLOAD_LIMITS.MAX_REQUESTS * WORKLOAD_LIMITS.MAX_OUTPUT_TOKENS
+    ) {
+      return "Imported total output tokens are outside supported limits.";
+    }
+  }
+  if (line.isCustomTask && !line.customTaskLabel?.trim()) {
+    return "Describe your custom workload before confirming.";
+  }
   return null;
 }
 
