@@ -59,13 +59,17 @@ The surprising part was how little of that traffic produced new output. A cost c
 
 ---
 
-## 5. Customer Feedback -> Product Response Summary
+## 5. Anonymous Backend Engineer — Agentic Workflows & Multi-Provider APIs
+- **Source & Date:** Live video demonstration on 21 December 2026 followed by written feedback (anonymous paraphrased record; direct quotations and participant identity are held in a private draft pending explicit publication consent)
+- **Role & Stage:** Backend Engineer designing agentic workflows and backend services (company stage not explicitly confirmed).
+- **Qualification:** Active paying team (~`$100–$300/month` LLM API spend across OpenAI, Anthropic, Gemini, and open-source models).
+- **Insights (Paraphrased):** He emphasized that model selection is an engineering decision driven by task complexity, latency, reliability, cost, and real system performance—not price tags alone. His team has already experimented with prompt compression, caching, smaller models, and trimming unnecessary agent iterations. **Most surprising insight:** the overall cost of delivering a reliable outcome matters more than advertised per-token pricing, because hidden accumulation from agent retries, tool calls, and growing contexts can quietly erase apparent model savings. He also noted he would only trust a recommendation tool backed by reproducible benchmarks on real workloads rather than generic leaderboards.
+- **Product Impact:** His question during the live demo about choosing models for a specific purpose inspired **Find my model** (implemented in commit `1a465c1`). His written follow-up reinforces TokenTrim's existing **cost-per-accepted-answer** worksheet (`src/components/PlanChecks.tsx`) and highlights **agent iteration cost accounting** and **reproducible workload benchmarking** as future opportunities (not yet implemented).
+
+---
+
+## 6. Customer Feedback -> Product Response Summary
 - **Flowery (Multi-agent token consumption):** `alreadyCachedPct` separation (avoiding double-counting existing provider cache hits) and input/output separation were directly driven by Flowery's 165:1 ratio data; multi-workload lines, quality floors, and CSV import were part of the core product design and reinforced by the interview.
 - **Yukta Thakur (Pre-launch cost unpredictability):** Implemented **`Estimate by Users`** in Review Workload to forecast monthly requests and cost per active user.
 - **Bharat Patel (Additional industry feedback on security boundaries):** Implemented **Sensitive Workload Mode (`Protect sensitive workloads`)** as a recommendation-level safeguard.
-
-### Additional feedback from a live demonstration on 21 December 2026
-
-During a Google Meet demo, a participant asked whether TokenTrim could recommend a model for a particular purpose. I took that question a step further. Someone planning a new project may have no current provider or bill to enter. I added **Find my model** so they can compare estimated monthly and per-user costs without a baseline. The finder deliberately omits savings claims because there is no prior bill to compare against.
-
-This is a paraphrase of partial feedback. Paid API usage, monthly spend and direct quotes remain unconfirmed. I have excluded this exchange from the qualifying interview count.
+- **Anonymous Backend Engineer (Purpose-based model selection & outcome reliability):** Live demo question inspired **Find my model** (commit `1a465c1`); written follow-up reinforced the **cost-per-accepted-answer** worksheet and identified **agent iteration cost accounting** and **reproducible workload benchmarking** as future opportunities (unimplemented).
