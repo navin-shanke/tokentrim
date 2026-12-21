@@ -2,7 +2,7 @@
 
 Run `npm ci` and `npm test` from the repository root with Node 24. To run one file, append its relative path after `npm test --`. CI also runs `npm run lint`, `npm run typecheck`, `npm run build` and `npm audit --audit-level=high`.
 
-## 69 tests across ten files
+## 81 tests across twelve files
 
 Two tests iterate over a grid. Their cases overlap. The 1,080-case check independently reconstructs the current, primary and routed bills from published catalog inputs using two cache and batch profiles. The 19,440-case check covers 30 price options × 6 tasks × 3 quality floors × 4 prefix shares × 3 batch shares × 3 output sizes. It checks cent reconciliation, distinct model families, recommendation identity and final price order. Separate tests cover existing discounts and mixed jobs. External prices and real email delivery require independent checks. Network fixtures in the route tests are synthetic.
 
@@ -77,6 +77,18 @@ Two tests iterate over a grid. Their cases overlap. The 1,080-case check indepen
 | `src/lib/completion.test.ts` | imports OpenAI text rows by weighted average with included reads counted once |
 | `src/lib/completion.test.ts` | imports Claude regular input, cache creation and read tokens exactly once |
 | `src/lib/completion.test.ts` | refuses duplicate, mixed-model or broken CSV rows instead of partial imports |
+| `src/lib/formatting.test.ts` | formats USD currency and signed effect strings consistently |
+| `src/lib/formatting.test.ts` | formats compact token counts |
+| `src/lib/formatting.test.ts` | sanitizes workload lines safely without mutating valid defaults |
+| `src/lib/review-fixes.test.ts` | applies alreadyBatchedPct from batched.csv so GPT-4o bills $160.00 instead of $320.00 |
+| `src/lib/review-fixes.test.ts` | rejects mixed-month CSVs with row numbers and accepts exclusive midnight UTC end timestamps |
+| `src/lib/review-fixes.test.ts` | prices exact CSV token totals for tiny.csv ($18.625 -> $18.63) without rounding loss |
+| `src/lib/review-fixes.test.ts` | rejects mismatched OpenAI total_tokens (22 vs 3800) and accepts consistent total_tokens |
+| `src/lib/review-fixes.test.ts` | validates Other / Custom workloads and strips customTaskLabel from public reports |
+| `src/lib/review-fixes.test.ts` | handles partially batched CSVs, rejects >5% token-average skew, malformed files, and conflicting discounts |
+| `src/lib/review-fixes.test.ts` | calculates multiple workloads including Other / Custom + standard jobs consistently |
+| `src/lib/review-fixes.test.ts` | clears previous cache % when a subsequent CSV reports 0% cache (GPT-4o $286 -> $304), while preserving manual cache when CSV omits cache data |
+| `src/lib/review-fixes.test.ts` | rejects mismatched exact token totals when monthlyRequests is edited without clearing exact totals |
 
 ## Browser regression checklist
 

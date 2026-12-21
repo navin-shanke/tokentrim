@@ -2,38 +2,51 @@
 
 The snapshot was checked on 2026-12-20. All figures below are USD per **million text tokens**. Rates are in the order input / output / cached input. The dated catalog drives the deterministic report. Official model pages or the named marketplace listing are linked per entry. The source for hosted rows is the [public OpenRouter API](https://openrouter.ai/api/v1/models), also linked to each listing. A hosted quote is a price offered through that market. It can differ from a direct contract or from a different inference host.
 
-| Provider or channel | Model and price source | Input / output / read | Deferred cut | Checked |
-|---|---|---|---|---|
-| OpenAI | [GPT-6.3 Astra](https://developers.openai.com/api/docs/pricing) | $8 / $40 / $0.4 | 50% | 2026-12-20 |
-| OpenAI | [GPT-6.2 Sol](https://developers.openai.com/api/docs/pricing) | $2 / $10 / $0.1 | 50% | 2026-12-20 |
-| OpenAI | [GPT-6 Luna](https://developers.openai.com/api/docs/pricing) | $0.1 / $0.5 / $0.01 | 50% | 2026-12-20 |
-| OpenAI | [GPT-4o](https://developers.openai.com/api/docs/models/gpt-4o) | $2.5 / $10 / $1.25 | 50% | 2026-12-20 |
-| OpenAI | [GPT-4o mini](https://developers.openai.com/api/docs/models/gpt-4o-mini) | $0.15 / $0.6 / $0.075 | 50% | 2026-12-20 |
-| OpenAI | [o3](https://developers.openai.com/api/docs/models/o3) | $2 / $8 / $0.5 | 50% | 2026-12-20 |
-| Anthropic | [Claude Fable 5.2](https://platform.claude.com/docs/en/about-claude/pricing) | $8 / $40 / $0.2 | 50% | 2026-12-20 |
-| Anthropic | [Claude Opus 5.5](https://platform.claude.com/docs/en/about-claude/pricing) | $4 / $20 / $0.2 | 50% | 2026-12-20 |
-| Anthropic | [Claude Sonnet 5.5](https://platform.claude.com/docs/en/about-claude/pricing) | $2 / $10 / $0.1 | 50% | 2026-12-20 |
-| Anthropic | [Claude Haiku 5.5](https://platform.claude.com/docs/en/about-claude/pricing) | $0.1 / $0.5 / $0.01 | 50% | 2026-12-20 |
-| Google | [Gemini Neon](https://ai.google.dev/gemini-api/docs/pricing#gemini-4-neon) | $3 / $15 / $0.15 | 50% | 2026-12-20 |
-| Google | [Gemini Helium](https://ai.google.dev/gemini-api/docs/pricing#gemini-helium) | $1.5 / $7.5 / $0.075 | 50% | 2026-12-20 |
-| Google | [Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite) | $0.3 / $2.5 / $0.03 | 50% | 2026-12-20 |
-| Mistral | [Mistral Large 4](https://docs.mistral.ai/models/mistral-large-4-0) | $0.7 / $2.1 / $0.07 | 50% | 2026-12-20 |
-| Mistral via OpenRouter | [Mistral 5 Flash](https://openrouter.ai/mistralai/mistral-5-flash) | $0.084 / $0.24 / $0.01 | 0% | 2026-12-20 |
-| Mistral via OpenRouter | [Mistral 5 Nano](https://openrouter.ai/mistralai/mistral-5-nano) | $0.042 / $0.12 / $0.005 | 0% | 2026-12-20 |
-| Mistral | [Mistral Small 4](https://docs.mistral.ai/models/mistral-small-4-0-26-03) | $0.15 / $0.6 / $0.15 | 50% | 2026-12-20 |
-| DeepSeek | [DeepSeek V4 Pro](https://api-docs.deepseek.com/quick_start/pricing) | $1.32 / $3.96 / $0.044 | 50% | 2026-12-20 |
-| DeepSeek | [DeepSeek V4.1 Flash](https://api-docs.deepseek.com/quick_start/pricing) | $0.3 / $1.2 / $0.006 | 50% | 2026-12-20 |
-| DeepSeek via OpenRouter | [DeepSeek V3.2](https://openrouter.ai/deepseek/deepseek-v3.2) | $0.26 / $0.38 / $0.13 | 0% | 2026-12-20 |
-| DeepSeek | [DeepSeek Flash · off-peak](https://api-docs.deepseek.com/quick_start/pricing) | $0.15 / $0.6 / $0.003 | 0% | 2026-12-20 |
-| Groq | [Qwen3.8 27B](https://console.groq.com/docs/models) | $0.8 / $4 / $0.8 | 0% | 2026-12-20 |
-| Groq | [GPT-OSS 120B](https://console.groq.com/docs/model/openai/gpt-oss-120b) | $0.33 / $0.71 / $0.17 | 50% | 2026-12-20 |
-| Groq | [GPT-OSS 20B](https://console.groq.com/docs/model/openai/gpt-oss-20b) | $0.17 / $0.36 / $0.09 | 50% | 2026-12-20 |
-| Alibaba Qwen via OpenRouter | [Qwen4 Max](https://openrouter.ai/qwen/qwen4-max) | $1.425 / $4.275 / $0.07125 | 0% | 2026-12-20 |
-| Alibaba Qwen via OpenRouter | [Qwen3.8 Flash](https://openrouter.ai/qwen/qwen3.8-flash) | $0.15 / $0.47 / $0.016 | 0% | 2026-12-20 |
-| Alibaba Qwen via OpenRouter | [Qwen4 35B A3B](https://openrouter.ai/qwen/qwen4-35b-a3b) | $0.02 / $0.15 / $0.02 | 0% | 2026-12-20 |
-| NVIDIA via OpenRouter | [Nemotron 3 Ultra](https://openrouter.ai/nvidia/nemotron-3-ultra-550b-a55b) | $0.3 / $1.2 / $0.06 | 0% | 2026-12-20 |
-| NVIDIA via OpenRouter | [Nemotron 3.5 Super VL](https://openrouter.ai/nvidia/nemotron-3.5-super-vl) | $0.15 / $0.47 / $0.02 | 0% | 2026-12-20 |
-| NVIDIA via OpenRouter | [Nemotron 3.5 Lightning](https://openrouter.ai/nvidia/nemotron-3.5-lightning) | $0.02 / $0.096 / $0.01 | 0% | 2026-12-20 |
+## OpenAI
+- **GPT-6.3 Astra** — $8.00 input / $40.00 output / $0.40 cached read per 1M tokens · 50% deferred batch cut · [OpenAI Pricing](https://developers.openai.com/api/docs/pricing) · Checked: `2026-12-20`
+- **GPT-6.2 Sol** — $2.00 input / $10.00 output / $0.10 cached read per 1M tokens · 50% deferred batch cut · [OpenAI Pricing](https://developers.openai.com/api/docs/pricing) · Checked: `2026-12-20`
+- **GPT-6 Luna** — $0.10 input / $0.50 output / $0.01 cached read per 1M tokens · 50% deferred batch cut · [OpenAI Pricing](https://developers.openai.com/api/docs/pricing) · Checked: `2026-12-20`
+- **GPT-4o** *(baseline only)* — $2.50 input / $10.00 output / $1.25 cached read per 1M tokens · 50% deferred batch cut · [GPT-4o Docs](https://developers.openai.com/api/docs/models/gpt-4o) · Checked: `2026-12-20`
+- **GPT-4o mini** *(baseline only)* — $0.15 input / $0.60 output / $0.075 cached read per 1M tokens · 50% deferred batch cut · [GPT-4o mini Docs](https://developers.openai.com/api/docs/models/gpt-4o-mini) · Checked: `2026-12-20`
+- **o3** — $2.00 input / $8.00 output / $0.50 cached read per 1M tokens · 50% deferred batch cut · [o3 Docs](https://developers.openai.com/api/docs/models/o3) · Checked: `2026-12-20`
+
+## Anthropic
+- **Claude Fable 5.2** — $8.00 input / $40.00 output / $0.20 cached read per 1M tokens · 50% deferred batch cut · [Anthropic Pricing](https://platform.claude.com/docs/en/about-claude/pricing) · Checked: `2026-12-20`
+- **Claude Opus 5.5** — $4.00 input / $20.00 output / $0.20 cached read per 1M tokens · 50% deferred batch cut · [Anthropic Pricing](https://platform.claude.com/docs/en/about-claude/pricing) · Checked: `2026-12-20`
+- **Claude Sonnet 5.5** — $2.00 input / $10.00 output / $0.10 cached read per 1M tokens · 50% deferred batch cut · [Anthropic Pricing](https://platform.claude.com/docs/en/about-claude/pricing) · Checked: `2026-12-20`
+- **Claude Haiku 5.5** — $0.10 input / $0.50 output / $0.01 cached read per 1M tokens · 50% deferred batch cut · [Anthropic Pricing](https://platform.claude.com/docs/en/about-claude/pricing) · Checked: `2026-12-20`
+
+## Google
+- **Gemini Neon** — $3.00 input / $15.00 output / $0.15 cached read per 1M tokens · 50% deferred batch cut · [Gemini Pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-4-neon) · Checked: `2026-12-20`
+- **Gemini Helium** — $1.50 input / $7.50 output / $0.075 cached read per 1M tokens · 50% deferred batch cut · [Gemini Pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-helium) · Checked: `2026-12-20`
+- **Gemini 3.5 Flash-Lite** — $0.30 input / $2.50 output / $0.03 cached read per 1M tokens · 50% deferred batch cut · [Gemini Pricing](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite) · Checked: `2026-12-20`
+
+## Mistral
+- **Mistral Large 4** — $0.70 input / $2.10 output / $0.07 cached read per 1M tokens · 50% deferred batch cut · [Mistral Large 4](https://docs.mistral.ai/models/mistral-large-4-0) · Checked: `2026-12-20`
+- **Mistral 5 Flash** *(via OpenRouter)* — $0.084 input / $0.24 output / $0.01 cached read per 1M tokens · 0% deferred batch cut · [OpenRouter Listing](https://openrouter.ai/mistralai/mistral-5-flash) · Checked: `2026-12-20`
+- **Mistral 5 Nano** *(via OpenRouter)* — $0.042 input / $0.12 output / $0.005 cached read per 1M tokens · 0% deferred batch cut · [OpenRouter Listing](https://openrouter.ai/mistralai/mistral-5-nano) · Checked: `2026-12-20`
+- **Mistral Small 4** — $0.15 input / $0.60 output / $0.15 cached read per 1M tokens · 50% deferred batch cut · [Mistral Small 4](https://docs.mistral.ai/models/mistral-small-4-0-26-03) · Checked: `2026-12-20`
+
+## DeepSeek
+- **DeepSeek V4 Pro** — $1.32 input / $3.96 output / $0.044 cached read per 1M tokens · 50% deferred batch cut · [DeepSeek Pricing](https://api-docs.deepseek.com/quick_start/pricing) · Checked: `2026-12-20`
+- **DeepSeek V4.1 Flash** — $0.30 input / $1.20 output / $0.006 cached read per 1M tokens · 50% deferred batch cut · [DeepSeek Pricing](https://api-docs.deepseek.com/quick_start/pricing) · Checked: `2026-12-20`
+- **DeepSeek V3.2** *(via OpenRouter)* — $0.26 input / $0.38 output / $0.13 cached read per 1M tokens · 0% deferred batch cut · [OpenRouter Listing](https://openrouter.ai/deepseek/deepseek-v3.2) · Checked: `2026-12-20`
+- **DeepSeek Flash · off-peak** *(baseline only)* — $0.15 input / $0.60 output / $0.003 cached read per 1M tokens · 0% deferred batch cut · [DeepSeek Pricing](https://api-docs.deepseek.com/quick_start/pricing) · Checked: `2026-12-20`
+
+## Groq
+- **Qwen3.8 27B** — $0.80 input / $4.00 output / $0.80 cached read per 1M tokens · 0% deferred batch cut · [Groq Models](https://console.groq.com/docs/models) · Checked: `2026-12-20`
+- **GPT-OSS 120B** — $0.33 input / $0.71 output / $0.17 cached read per 1M tokens · 50% deferred batch cut · [Groq GPT-OSS 120B](https://console.groq.com/docs/model/openai/gpt-oss-120b) · Checked: `2026-12-20`
+- **GPT-OSS 20B** — $0.17 input / $0.36 output / $0.09 cached read per 1M tokens · 50% deferred batch cut · [Groq GPT-OSS 20B](https://console.groq.com/docs/model/openai/gpt-oss-20b) · Checked: `2026-12-20`
+
+## Alibaba Qwen (via OpenRouter)
+- **Qwen4 Max** — $1.425 input / $4.275 output / $0.07125 cached read per 1M tokens · 0% deferred batch cut · [OpenRouter Listing](https://openrouter.ai/qwen/qwen4-max) · Checked: `2026-12-20`
+- **Qwen3.8 Flash** — $0.15 input / $0.47 output / $0.016 cached read per 1M tokens · 0% deferred batch cut · [OpenRouter Listing](https://openrouter.ai/qwen/qwen3.8-flash) · Checked: `2026-12-20`
+- **Qwen4 35B A3B** — $0.02 input / $0.15 output / $0.02 cached read per 1M tokens · 0% deferred batch cut · [OpenRouter Listing](https://openrouter.ai/qwen/qwen4-35b-a3b) · Checked: `2026-12-20`
+
+## NVIDIA (via OpenRouter)
+- **Nemotron 3 Ultra** — $0.30 input / $1.20 output / $0.06 cached read per 1M tokens · 0% deferred batch cut · [OpenRouter Listing](https://openrouter.ai/nvidia/nemotron-3-ultra-550b-a55b) · Checked: `2026-12-20`
+- **Nemotron 3.5 Super VL** — $0.15 input / $0.47 output / $0.02 cached read per 1M tokens · 0% deferred batch cut · [OpenRouter Listing](https://openrouter.ai/nvidia/nemotron-3.5-super-vl) · Checked: `2026-12-20`
+- **Nemotron 3.5 Lightning** — $0.02 input / $0.096 output / $0.01 cached read per 1M tokens · 0% deferred batch cut · [OpenRouter Listing](https://openrouter.ai/nvidia/nemotron-3.5-lightning) · Checked: `2026-12-20`
 
 ## How to reproduce a quote
 

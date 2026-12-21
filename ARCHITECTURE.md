@@ -64,6 +64,18 @@ The workload description and structured draft are stored locally in this browser
 
 The conservative comparison re-ranks the same permitted models without new cache hits, new batch eligibility or routing. It keeps measured reads on the current model and existing batch coverage where supported. The scenario is informational and does not alter the saved estimate. The task ratings represent human judgment. Coverage, response latency, correctness and privacy need a representative evaluation before migration.
 
+---
+
+## 6. Modular UI Architecture (`refactor/modular-architecture`)
+- **Orchestrator (`src/app/page.tsx`, ~433 lines):** Coordinates state hooks, history/hash synchronization, and panel rendering with zero inline cost arithmetic or duplicated formatting helpers.
+- **Custom Hooks (`src/hooks/`):**
+  - `useWorkload.ts`: Plain-English description, workload lines (including `Other / Custom` closest-category mapping and `exactInputTokens`/`exactOutputTokens` clearing on manual edits), validation, `localStorage` draft persistence (`tokentrim.state.v3`), and `/api/intake` parsing with `AbortController` cancellation/timeouts.
+  - `useNavigation.ts`: Hash/history navigation (`panel1`–`panel4`), `popstate` guard, and accessible focus/scroll helpers (`revealElement`).
+  - `useDemo.ts`: Guided 4-step demo timers, snapshot/restore isolation (`demoSnapshotRef`), and walkthrough modal state.
+  - `useReport.ts`: Confirmation state, deterministic report & lever/donut memoization, `sessionStorage` receipt recovery (`tokentrim.receipt.v4`), and `/api/reports` idempotent submission.
+- **Components (`src/components/` & `src/components/panels/`):** `Header.tsx`, `ProgressStepper.tsx`, `DemoOverlay.tsx`, `DescribePanel.tsx`, `ReviewPanel.tsx` (with `UsageImport` billing-month/batch/cache validation and `UsageCheck` overwrite guard + Undo), `ResultsPanel.tsx`, and `SharePanel.tsx` (hiding private `customTaskLabel` from prints and public reports).
+- **Shared Utilities (`src/lib/formatting.ts`, `src/lib/workload.ts`):** Consolidated `formatUsd`, `formatCompact`, and `formatEffect` (reused across `page.tsx`, `/report/[id]/page.tsx`, and `/report/[id]/opengraph-image.tsx`), plus presets, `sanitizeLine`, and UI constants.
+
 ## Boundary between an estimate and evidence
 
 The price engine evaluates the eligible catalog deterministically. The market feed is a discovery list. An unreviewed listing has no assigned quality evidence and cannot silently change a confirmed result. A chosen tier is a filter, not a measured success rate.

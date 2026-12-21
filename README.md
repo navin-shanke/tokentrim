@@ -4,6 +4,7 @@ TokenTrim estimates LLM costs for developers and engineering leads choosing betw
 
 - **Live Production App:** [https://tokentrim-opal.vercel.app/](https://tokentrim-opal.vercel.app/)
 - [Watch the captioned product demo](https://tokentrim-opal.vercel.app/tokentrim-demo.mp4) · [MP4 in this repository](./public/tokentrim-demo.mp4). The recording uses the built-in support and tagging example on a local production build. It stops before submitting contact details. The live **See Demo** button runs a separate guided example.
+- **Quick Docs:** [Architecture](./ARCHITECTURE.md) · [Build Log](./BUILD_LOG.md) · [Tests](./TESTS.md) · [Pricing Sources](./PRICING_SOURCES.md) · [Retrospective](./RETRO.md) · [Customer Conversations](./CUSTOMER_CONVERSATIONS.md) · [GTM](./GTM.md) · [Unit Economics](./UNIT_ECONOMICS.md) · [Metrics](./METRICS.md)
 
 ---
 
