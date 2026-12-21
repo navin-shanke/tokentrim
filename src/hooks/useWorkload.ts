@@ -1,4 +1,4 @@
-import { MAX_INTAKE_CHARS } from "@/lib/intake";
+import { MAX_INTAKE_CHARS } from "@/lib/intake-limit";
 import { CATALOG_DATE, MODELS, WORKLOAD_LIMITS } from "@/lib/pricing";
 import {
   BLANK_MANUAL_LINE,

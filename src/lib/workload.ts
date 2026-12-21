@@ -1,5 +1,5 @@
 import { calculateCostReport, WorkloadLineInput } from "./cost-engine";
-import { InferableField } from "./intake";
+import type { InferableField } from "./intake";
 import { MODELS, ProviderId, TaskType } from "./pricing";
 
 export type PanelView = "panel1" | "panel2" | "panel3" | "panel4";
@@ -17,7 +17,7 @@ export interface UIWorkloadLine extends WorkloadLineInput {
 }
 
 export const BG_MAP: Record<PanelView, string> = {
-  panel1: "/bg-paper.jpg",
+  panel1: "/bg-paper.webp",
   panel2: "/bg-panel2.jpg",
   panel3: "/bg-panel3.jpg",
   panel4: "/bg-panel4.jpg",

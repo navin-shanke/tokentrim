@@ -1,13 +1,11 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { DemoOverlay } from "@/components/DemoOverlay";
 import { Header } from "@/components/Header";
 import { StageGuide } from "@/components/PlanChecks";
 import { ProgressStepper } from "@/components/ProgressStepper";
 import { DescribePanel } from "@/components/panels/DescribePanel";
-import { ResultsPanel } from "@/components/panels/ResultsPanel";
-import { ReviewPanel } from "@/components/panels/ReviewPanel";
-import { SharePanel } from "@/components/panels/SharePanel";
 import { useDemo } from "@/hooks/useDemo";
 import { useNavigation } from "@/hooks/useNavigation";
 import { useReport } from "@/hooks/useReport";
@@ -15,6 +13,14 @@ import { useWorkload } from "@/hooks/useWorkload";
 import { MODELS, PROVIDERS } from "@/lib/pricing";
 import { BG_MAP, BLANK_MANUAL_LINE, DEFAULT_LINES, EXAMPLES, PanelView } from "@/lib/workload";
 import { useEffect, useState } from "react";
+
+function LoadingPanel() {
+  return <p role="status" className="py-8 text-center text-sm">Loading step…</p>;
+}
+
+const ResultsPanel = dynamic(() => import("@/components/panels/ResultsPanel").then((m) => m.ResultsPanel), { loading: LoadingPanel });
+const ReviewPanel = dynamic(() => import("@/components/panels/ReviewPanel").then((m) => m.ReviewPanel), { loading: LoadingPanel });
+const SharePanel = dynamic(() => import("@/components/panels/SharePanel").then((m) => m.SharePanel), { loading: LoadingPanel });
 
 export default function HomePage() {
   const [view, setView] = useState<PanelView>("panel1");

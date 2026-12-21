@@ -2,7 +2,7 @@ import { EstimateByUsers } from "@/components/EstimateByUsers";
 import { UsageCheck } from "@/components/UsageCheck";
 import { UsageImport } from "@/components/UsageImport";
 import { WorkloadLineInput } from "@/lib/cost-engine";
-import { InferableField } from "@/lib/intake";
+import type { InferableField } from "@/lib/intake";
 import {
   CATALOG_DATE,
   MODELS,

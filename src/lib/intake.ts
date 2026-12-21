@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MODELS, ProviderId, WORKLOAD_LIMITS, getModelById } from "./pricing";
 
-export const MAX_INTAKE_CHARS = 1500;
+export { MAX_INTAKE_CHARS } from "./intake-limit";
 export const IP_RATE_LIMIT_MAX = 10;
 export const IP_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
 export const MAX_DAILY_AI_SPEND_USD = 5.0;
