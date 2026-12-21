@@ -183,9 +183,16 @@ export default async function PublicReportPage({
             >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-[#D1D3CB] pb-3">
                 <div>
-                  <span className="font-mono text-xs text-[#6B7280]">
-                    LINE_0{i + 1}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs text-[#6B7280]">
+                      LINE_0{i + 1}
+                    </span>
+                    {line.sensitiveWorkload && (
+                      <span className="rounded bg-[#ECFDF5] border border-[#047857]/30 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#047857]">
+                        Protected workload
+                      </span>
+                    )}
+                  </div>
                   <h3 className="text-base font-bold">{line.label}</h3>
                   {volumes?.[i] && (
                     <p className="font-mono text-[11px] text-[#6B7280]">

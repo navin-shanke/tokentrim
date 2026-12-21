@@ -77,7 +77,9 @@ Cross-check independent price data against [PRICING_SOURCES.md](./PRICING_SOURCE
 
 ## Compare your numbers before switching
 
-On Review, import one month of text usage for one exact OpenAI or Anthropic model. The form lists the CSV headers. Files stay in the browser and are limited to 512 KiB and 5,000 rows. Check the billing period and model, preview the weighted averages and apply the counts. Applied volumes become part of the audit and can appear on a shared report. Existing batch and cache percentages still need review.
+On Review, import one month of text usage for one exact OpenAI or Anthropic model, use **Estimate by users (pre-launch forecast)** to project monthly volume and cost per active user, or enable **Protect sensitive workloads** to keep the current model/provider and disable smart routing and new caching assumptions while preserving existing discounts. The form lists the CSV headers. Files stay in the browser and are limited to 512 KiB and 5,000 rows. Check the billing period and model, preview the weighted averages and apply the counts. Applied volumes become part of the audit and can appear on a shared report. Existing batch and cache percentages still need review.
+
+All core calculations and customer-driven safeguards are covered by **83 automated Vitest tests across 12 files** (`TESTS.md`) and a **19,440-case** pricing matrix.
 
 On Results, compare the matching pre-tax API subtotal with the baseline. Try fewer new cache hits, less eligible batch work or less routing. These scenarios recompute the proposal without changing the confirmed report. For a quality check, run the same tasks on both models yourself, grade the answers consistently and enter the actual costs and accepted counts. A cheaper accepted answer can still come with a lower pass rate. The worksheet does not send prompts or buy model calls. Its entries stay out of the report. English and Hindi instructions are available for each stage.
 

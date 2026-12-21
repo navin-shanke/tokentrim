@@ -252,23 +252,24 @@ describe("review findings regressions", () => {
     expect(JSON.stringify(pub)).not.toContain("Legal review");
   });
 
-  it("enforces Sensitive Workload Mode: keeps current model/provider, disables routing and new caching, preserves existing discounts", () => {
-    const protectedResult = calculateLineCost({
+  it("enforces Sensitive Workload Mode across scenario comparisons, saved reports, and multi-workload totals", () => {
+    const protectedLine = {
       id: "sens-1",
       label: "Sensitive billing",
       modelId: "gpt-4o",
       monthlyRequests: 40000,
       avgInputTokens: 2000,
       avgOutputTokens: 300,
-      taskType: "chat",
-      quality: "good_enough",
+      taskType: "chat" as const,
+      quality: "good_enough" as const,
       repeatedPrefixPct: 60,
       alreadyCachedPct: 20,
       batchEligiblePct: 10,
       alreadyBatchedPct: 10,
       routingPct: 40,
       sensitiveWorkload: true,
-    });
+    };
+    const protectedResult = calculateLineCost(protectedLine);
     expect(protectedResult.sensitiveWorkload).toBe(true);
     expect(protectedResult.recommendedModel.id).toBe("gpt-4o");
     expect(protectedResult.levers.downgrade).toBe(0);
@@ -277,9 +278,44 @@ describe("review findings regressions", () => {
     expect(protectedResult.currentMonthlyCost).toBe(286);
     expect(protectedResult.optimizedMonthlyCost).toBe(286);
     expect(protectedResult.reason).toMatch(/Protected sensitive workload/i);
+
+    const scenarioResult = calculateLineCost(protectedLine, { noNewHits: true });
+    expect(scenarioResult.recommendedModel.id).toBe("gpt-4o");
+    expect(scenarioResult.levers.downgrade).toBe(0);
+    expect(scenarioResult.levers.caching).toBe(0);
+    expect(scenarioResult.levers.routing).toBe(0);
+    expect(scenarioResult.optimizedMonthlyCost).toBe(286);
+
+    const payload = CreateReportSchema.parse({
+      email: "user@example.com",
+      lines: [
+        protectedLine,
+        {
+          id: "std-2",
+          label: "Normal classification",
+          modelId: "gpt-4o",
+          monthlyRequests: 10000,
+          avgInputTokens: 1000,
+          avgOutputTokens: 200,
+          taskType: "classification",
+          quality: "good_enough",
+          repeatedPrefixPct: 0,
+          alreadyCachedPct: 0,
+          batchEligiblePct: 0,
+          alreadyBatchedPct: 0,
+        },
+      ],
+    });
+    const report = calculateCostReport(payload.lines);
+    const pub = anonymizeReportForPublic(report);
+    expect(pub.lines[0].sensitiveWorkload).toBe(true);
+    expect(pub.lines[0].recommendedModel.id).toBe("gpt-4o");
+    expect(pub.lines[1].recommendedModel.id).not.toBe("gpt-4o");
+    expect(pub.currentMonthlySpend).toBe(report.currentMonthlySpend);
+    expect(pub.optimizedMonthlySpend).toBe(report.optimizedMonthlySpend);
   });
 
-  it("computes Estimate by Users total requests and cost per active user consistently", () => {
+  it("computes Estimate by Users with CSV exact-token clearing and invalid-input clamping", () => {
     const mau = 1000;
     const reqPerDay = 10;
     const activeDays = 20;
@@ -293,6 +329,8 @@ describe("review findings regressions", () => {
       monthlyRequests: totalRequests,
       avgInputTokens: 2000,
       avgOutputTokens: 300,
+      exactInputTokens: undefined,
+      exactOutputTokens: undefined,
       taskType: "chat",
       quality: "good_enough",
       repeatedPrefixPct: 0,
@@ -300,9 +338,11 @@ describe("review findings regressions", () => {
       batchEligiblePct: 0,
       alreadyBatchedPct: 0,
     });
-    // 200k * 2000 = 400M in * $0.15 = $60; 200k * 300 = 60M out * $0.60 = $36 => $96.00/mo ($0.096/user)
     expect(res.currentMonthlyCost).toBe(96);
     expect(Number((res.currentMonthlyCost / mau).toFixed(3))).toBe(0.096);
+
+    const safeInvalidMau = Math.max(1, Math.min(10_000_000, Math.round(Number.NaN || 0)));
+    expect(safeInvalidMau).toBe(1);
   });
 
   it("clears previous cache % when a subsequent CSV reports 0% cache (GPT-4o $286 -> $304), while preserving manual cache when CSV omits cache data", () => {

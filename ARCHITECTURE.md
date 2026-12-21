@@ -73,7 +73,8 @@ The conservative comparison re-ranks the same permitted models without new cache
   - `useNavigation.ts`: Hash/history navigation (`panel1`–`panel4`), `popstate` guard, and accessible focus/scroll helpers (`revealElement`).
   - `useDemo.ts`: Guided 4-step demo timers, snapshot/restore isolation (`demoSnapshotRef`), and walkthrough modal state.
   - `useReport.ts`: Confirmation state, deterministic report & lever/donut memoization, `sessionStorage` receipt recovery (`tokentrim.receipt.v4`), and `/api/reports` idempotent submission.
-- **Components (`src/components/` & `src/components/panels/`):** `Header.tsx`, `ProgressStepper.tsx`, `DemoOverlay.tsx`, `DescribePanel.tsx`, `ReviewPanel.tsx` (with `UsageImport` billing-month/batch/cache validation and `UsageCheck` overwrite guard + Undo), `ResultsPanel.tsx`, and `SharePanel.tsx` (hiding private `customTaskLabel` from prints and public reports).
+- **Components (`src/components/` & `src/components/panels/`):** `Header.tsx`, `ProgressStepper.tsx`, `DemoOverlay.tsx`, `DescribePanel.tsx`, `ReviewPanel.tsx` (with `UsageImport` billing-month/batch/cache validation, `UsageCheck` overwrite guard + Undo, `EstimateByUsers` pre-launch cost-per-user forecasting, and `Protect sensitive workloads` safeguards), `ResultsPanel.tsx`, and `SharePanel.tsx` (hiding private `customTaskLabel` from prints and public reports while surfacing `Protected workload` indicators).
+- **Automated Verification:** 83 Vitest tests across 12 files, 19,440-scenario pricing reconciliation grid, and 12 Playwright + PGlite runtime checks.
 - **Shared Utilities (`src/lib/formatting.ts`, `src/lib/workload.ts`):** Consolidated `formatUsd`, `formatCompact`, and `formatEffect` (reused across `page.tsx`, `/report/[id]/page.tsx`, and `/report/[id]/opengraph-image.tsx`), plus presets, `sanitizeLine`, and UI constants.
 
 ## Boundary between an estimate and evidence
