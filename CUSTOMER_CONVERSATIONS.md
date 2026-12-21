@@ -32,14 +32,15 @@ The surprising part was how little of that traffic produced new output. A cost c
 
 ---
 
-## 3. Additional community feedback from Yukta Thakur and Md Zubair
-- **Source & Date:** AWS Builder Center article discussion (2026-12-16)
-- **Proof:** [`interview-3-zubair-aws.png`](./references/evidence/interview-3-zubair-aws.png) *(shows Md Zubair's AWS Builder comment; Yukta Thakur's quotes below come from her separate AWS Builder Center discussion thread)*
-- **Verification status** — These are separate community comments. The available evidence does not establish either speaker’s monthly paid API spend or a full interview.
-- **Direct Quotes (Yukta Thakur):**
-  1. `"choosing the right model for each task is just as important as choosing the most capable one."`
-  2. `"Mostly exploring free-tier and cost-effective models based on accuracy and performance."`
-  3. `"Model downgrading and smart routing seem particularly useful for reducing costs."`
-  4. `"The biggest challenge is predicting token consumption and estimating costs as agentic workflows scale."`
-- **Separate comment from Md Zubair** — The archived screenshot concerns traffic spikes and key rotation. It does not support the quotations attributed to Yukta.
-- **Insight & Product Change:** Early/low-spend builders need honest `<$50/mo` (`already_efficient`) feedback, price-drop alerts, and agentic scaling forecasts rather than inflated savings claims.
+## 3. Yukta Thakur — Personal AI Projects Developer (with archived Md Zubair note)
+- **Source & Date:** LinkedIn DM (2026-12-21, 8-question structured Q&A); earlier AWS Builder Center comment (2026-12-16)
+- **Proof:** [`interview-3-yukta-linkedin-1.jpg`](./references/evidence/interview-3-yukta-linkedin-1.jpg), [`interview-3-yukta-linkedin-2.jpg`](./references/evidence/interview-3-yukta-linkedin-2.jpg) *(plus [`interview-3-zubair-aws.png`](./references/evidence/interview-3-zubair-aws.png) for Md Zubair's separate AWS Builder comment on traffic spikes and key rotation)*
+- **Role and stage:** Developer building personal AI-based web projects, handling development and Gemini/OpenAI API integrations.
+- **Verification status:** Variable development/testing spend on Gemini and OpenAI APIs (`"My spending isn't consistent. It varies depending on how much development and testing I'm doing in a particular month."`); exact monthly dollar amount was not specified.
+- **Direct Quotes (Yukta Thakur, LinkedIn DM 2026-12-21):**
+  1. `"I usually start with cheaper models for basic tasks and switch to more capable ones if the output quality isn't good enough. There's a bit of trial and error involved."`
+  2. `"I've tried reducing unnecessary API calls, shortening prompts and switching to cheaper models. I haven't explored caching or batching extensively yet."`
+  3. `"The biggest issue is that even during development and debugging, repeated API calls consume a surprising number of tokens. It's difficult to predict the actual cost before launching a product."`
+  4. `"Yes, I'd try such a tool, but I wouldn't switch models solely based on price. I'd want to see actual performance comparisons, response quality, latency and transparent pricing calculations."`
+  5. `"Overall, I'd prefer something that helps me balance cost and quality rather than simply recommending the cheapest model available."`
+- **Insight & Product Change:** Builders will not switch models on price alone—they want transparent pricing math, quality-floor protection (`Balanced` / `Frontier`), and a way to compare real prompt quality before migrating. This directly supports TokenTrim's explicit quality tiers, transparent lever math, and the **Compare Real Model Trials** worksheet (`PlanChecks`). Her request to estimate pre-launch monthly API expenses per user is a clear candidate for a future unit-economics estimator.

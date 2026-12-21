@@ -10,8 +10,8 @@
 ## Day 2 — 2026-12-16
 **Hours worked:** 2
 **Shipped today:** Verified official pricing and quality tiers for 6 providers / 18 models (`PRICING_SOURCES.md`, `MODEL_TIERS.md`), built the deterministic cost engine (`src/lib/pricing.ts`, `src/lib/cost-engine.ts`) with zero double-counting, wired it live into `src/app/page.tsx`, and wrote 8 new Vitest tests (`src/lib/cost-engine.test.ts`, `TESTS.md` — 9 total passing).
-**Learned:** Real developer interviews (Flowery on OpenRouter Discord, Hélio Arceno on AWS Builder) showed that agentic workloads hit ~165:1 input+cache-to-output ratios and users already have partial cache hits or split context/ops vs. critical reasoning.
-**Stuck on:** Waiting on a 3rd complete customer interview (posted Reddit hook + followed up with Zubair).
+**Learned:** Developer conversations (a paying-user interview with Flowery on OpenRouter Discord, plus initial feedback from Hélio Arceno on AWS Builder) showed that agentic workloads hit ~165:1 input+cache-to-output ratios and users already have partial cache hits or split context/ops vs. critical reasoning.
+**Stuck on:** Confirming Hélio's monthly spend/role details and completing qualifying paying-user interviews (posted Reddit hook + followed up with community builders).
 **Tomorrow:** Build `/api/intake` (Gemini/Groq free tier + Zod validation + IP rate limit + <=$5/day cap + manual fallback) and `PROMPTS.md`, plus >=2 LLM validation tests.
 
 ## Day 3 — 2026-12-17
